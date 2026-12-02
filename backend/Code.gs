@@ -1,0 +1,400 @@
+/*
+ * 핏로그 백엔드 (Google Apps Script 웹 앱)
+ *
+ * doGet  : 수업 코드(codes.html) 방식의 read / insert / update / delete. 랜딩페이지 방문·이메일 기록에 씀
+ *          ?action=ping 으로 상태 확인
+ * doPost : 본문은 JSON 문자열 (브라우저에서 Content-Type: text/plain 으로 보냄)
+ *   {action:"analyze", id, image, mime}   식사 사진 → Gemini가 음식·담긴 양·먹은 비율 인식 → Foods.gs 값으로 단백질 계산
+ *   {action:"phrase", id, symptom, items}  추천 후보를 안내 문장 한 줄로 다듬기 (실패해도 화면은 기본 문장을 씀)
+ *   {action:"insert", table, data}         users / meals / symptoms / events / tab_final 에 한 줄 추가
+ *
+ * 스크립트 속성 (프로젝트 설정 → 스크립트 속성)
+ *   GEMINI_API_KEY  필수. Google AI Studio에서 발급
+ *   GEMINI_MODEL    선택. 기본값 gemini-3.8-flash
+ *   SHEET_URL       선택. 비우면 이 스크립트가 붙어 있는 스프레드시트를 씀
+ *
+ * 처음 한 번: setupSheets 실행 → 탭과 1행 헤더 생성, foods 탭 채움
+ * 코드를 고친 뒤에는 [배포 → 배포 관리 → 편집 → 새 버전]으로 다시 배포해야 반영된다.
+ * 사진은 분석에만 쓰고 어디에도 저장하지 않는다.
+ */
+
+var DEFAULT_MODEL = "gemini-3.8-flash";
+
+var TABS = {
+  visitors:  ["id", "landingUrl", "ip", "referer", "time_stamp", "utm", "device"],
+  tab_final: ["id", "email", "advice"],
+  users:     ["id", "server_time", "weight", "dose_date", "drug", "dose", "goal_g", "utm", "device"],
+  meals:     ["id", "server_time", "source", "items", "protein_g", "kcal", "ai_ms", "edited"],
+  symptoms:  ["id", "server_time", "symptom", "days_since_dose", "remaining_g", "recommended"],
+  events:    ["id", "server_time", "utm", "event", "value", "device", "page"],
+  foods:     ["id", "name", "aliases", "cat", "tags", "serving_g", "prot", "kcal", "fat", "basis"]
+};
+
+// doPost insert로 쓸 수 있는 탭 (foods·visitors는 화면에서 쓰지 않음)
+var WRITABLE = ["users", "meals", "symptoms", "events", "tab_final"];
+
+// 남용 방지: 사용자별 시간당, 전체 하루 분석 횟수
+var LIMIT_PER_USER_HOUR = 30;
+var LIMIT_PER_DAY = 500;
+
+/* ---------- 처음 한 번 실행 ---------- */
+function setupSheets() {
+  var db = db_();
+  for (var name in TABS) {
+    var sheet = db.getSheetByName(name) || db.insertSheet(name);
+    if (sheet.getLastRow() === 0) {
+      sheet.getRange(1, 1, 1, TABS[name].length).setValues([TABS[name]]).setFontWeight("bold");
+      sheet.setFrozenRows(1);
+    }
+  }
+  var foods = db.getSheetByName("foods");
+  if (foods.getLastRow() <= 1) {
+    var rows = FOODS.map(function (f) {
+      return TABS.foods.map(function (k) { return f[k]; });
+    });
+    foods.getRange(2, 1, rows.length, TABS.foods.length).setValues(rows);
+  }
+  var first = db.getSheetByName("시트1") || db.getSheetByName("Sheet1");
+  if (first && first.getLastRow() === 0 && db.getSheets().length > 1) db.deleteSheet(first);
+}
+
+/* Gemini 연결 확인용: 편집기에서 실행하면 로그에 결과가 찍힌다 */
+function testGemini() {
+  var out = callGemini_([{ text: "한국어로 '연결됐어요'라고만 답하세요." }], null);
+  Logger.log(out);
+}
+
+/* ---------- GET (수업 코드 방식) ---------- */
+function doGet(req) {
+  var action = req.parameter.action;
+  if (action === "ping") {
+    return json_({ ok: true, model: model_(), hasKey: !!key_(), foods: FOODS.length });
+  }
+  var table = db_().getSheetByName(req.parameter.table);
+  var ret;
+  switch (action) {
+    case "read":   ret = Read(req, table); break;
+    case "insert": ret = Insert(req, table); break;
+    case "update": ret = Update(req, table); break;
+    case "delete": ret = Delete(req, table); break;
+    default: ret = { success: false, data: { error: "unknown action" } };
+  }
+  return response().jsonp(req, ret);
+}
+
+/* ---------- POST ---------- */
+function doPost(e) {
+  var body;
+  try {
+    body = JSON.parse(e.postData.contents);
+  } catch (err) {
+    return json_({ ok: false, error: "bad_json" });
+  }
+  try {
+    switch (body.action) {
+      case "analyze": return json_(analyzeMeal_(body));
+      case "phrase":  return json_(phrase_(body));
+      case "insert":  return json_(insertRow_(body.table, body.data));
+      case "ping":    return json_({ ok: true, model: model_(), hasKey: !!key_(), foods: FOODS.length });
+      default:        return json_({ ok: false, error: "unknown_action" });
+    }
+  } catch (err) {
+    return json_({ ok: false, error: String((err && err.message) || err) });
+  }
+}
+
+/* ---------- 코어: 식사 사진 분석 ---------- */
+function analyzeMeal_(body) {
+  if (!key_()) return { ok: false, error: "no_key" };
+  if (!body.image || String(body.image).length > 3000000) return { ok: false, error: "bad_image" };
+  if (!allow_(body.id)) return { ok: false, error: "rate_limited" };
+
+  var names = FOODS.map(function (f) { return f.name; });
+  var prompt =
+    "이 사진은 한 끼 식사입니다. 사진에 보이는 음식을 하나씩 찾아 주세요.\n" +
+    "- name: 아래 목록에서 가장 가까운 이름 하나. 목록에 비슷한 것이 없으면 '기타'\n" +
+    "- label: 사진에서 보이는 그대로의 음식 이름 (예: 닭가슴살 구이)\n" +
+    "- grams: 그릇에 담긴 양의 추정 무게(g). 국·음료는 ml를 g으로 봅니다\n" +
+    "- eaten: 담긴 양 중 먹은 비율(0~1). 식사 전 사진이면 1, 먹고 남은 그릇이 보이면 남은 양을 보고 추정\n" +
+    "- confidence: 0~1\n" +
+    "음식이 아닌 사진이면 is_food를 false로, items는 빈 배열로 답하세요. 영양값은 계산하지 마세요.\n" +
+    "목록: " + names.join(", ");
+
+  var schema = {
+    type: "OBJECT",
+    properties: {
+      is_food: { type: "BOOLEAN" },
+      items: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            name: { type: "STRING", enum: names.concat(["기타"]) },
+            label: { type: "STRING" },
+            grams: { type: "NUMBER" },
+            eaten: { type: "NUMBER" },
+            confidence: { type: "NUMBER" }
+          },
+          required: ["name", "label", "grams", "eaten"]
+        }
+      }
+    },
+    required: ["is_food", "items"]
+  };
+
+  var t0 = Date.now();
+  var parts = [
+    { inline_data: { mime_type: body.mime || "image/jpeg", data: body.image } },
+    { text: prompt }
+  ];
+  var res = callGemini_(parts, schema);
+  if (!res.ok) return res;
+
+  var parsed;
+  try {
+    parsed = JSON.parse(stripFence_(res.text));
+  } catch (err) {
+    return { ok: false, error: "bad_model_output" };
+  }
+  var items = (parsed.items || []).slice(0, 8).map(toItem_);
+  var total = items.reduce(function (s, it) { return s + (it.protein || 0); }, 0);
+  return {
+    ok: true,
+    is_food: parsed.is_food !== false,
+    items: items,
+    protein_g: round1_(total),
+    model: res.model,
+    ms: Date.now() - t0
+  };
+}
+
+/* 모델이 고른 이름을 Foods.gs 값과 묶어 단백질을 계산한다 (단백질 수치는 모델이 만들지 않음) */
+function toItem_(it) {
+  var grams = clamp_(Number(it.grams) || 0, 0, 2000);
+  var eaten = clamp_(it.eaten === undefined ? 1 : Number(it.eaten), 0, 1);
+  var food = foodByName_(it.name);
+  var out = {
+    name: food ? food.name : "기타",
+    food_id: food ? food.id : "",
+    label: String(it.label || "").slice(0, 40),
+    grams: Math.round(grams),
+    eaten: Math.round(eaten * 100) / 100,
+    confidence: it.confidence === undefined ? null : Math.round(clamp_(Number(it.confidence), 0, 1) * 100) / 100
+  };
+  if (food) {
+    out.prot_100 = food.prot;
+    out.protein = round1_(food.prot * grams * eaten / 100);
+    out.kcal = Math.round(food.kcal * grams * eaten / 100);
+  } else {
+    out.prot_100 = null;
+    out.protein = 0;
+    out.kcal = 0;
+  }
+  return out;
+}
+
+/* ---------- 추천 문장 다듬기 (선택) ---------- */
+function phrase_(body) {
+  if (!key_()) return { ok: false, error: "no_key" };
+  if (!allow_(body.id)) return { ok: false, error: "rate_limited" };
+  var items = (body.items || []).slice(0, 3).map(function (x) {
+    return String(x.name).slice(0, 20) + " " + String(x.amount || "").slice(0, 20) + "(단백질 " + Number(x.protein || 0) + "g)";
+  });
+  var prompt =
+    "GLP-1 비만치료제 사용자에게 다음 끼니를 안내하는 한 줄을 쓰세요.\n" +
+    "조건: 해요체, 70자 이내, 진단·약 용량·효과 언급 금지, 목록에 없는 음식 추가 금지, 숫자는 바꾸지 말 것.\n" +
+    "현재 증상: " + String(body.symptom || "없음").slice(0, 20) + "\n" +
+    "남은 단백질: " + Number(body.remaining || 0) + "g\n" +
+    "추천 음식: " + items.join(", ");
+  var res = callGemini_([{ text: prompt }], null);
+  if (!res.ok) return res;
+  return { ok: true, text: stripFence_(res.text).replace(/\s+/g, " ").trim().slice(0, 120) };
+}
+
+/* ---------- Gemini 호출 ---------- */
+function callGemini_(parts, schema) {
+  var model = model_();
+  var url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+  var cfg = schema ? { responseMimeType: "application/json", responseSchema: schema } : {};
+  var payload = { contents: [{ role: "user", parts: parts }], generationConfig: cfg };
+
+  var resp = fetchGemini_(url, payload);
+  // 구조화 출력 설정을 받지 않는 모델이면 JSON 형식만 지정해 한 번 더
+  if (resp.code === 400 && schema) {
+    payload.generationConfig = { responseMimeType: "application/json" };
+    resp = fetchGemini_(url, payload);
+  }
+  if (resp.code !== 200) {
+    return { ok: false, error: "gemini_" + resp.code, detail: String(resp.body).slice(0, 300) };
+  }
+  var data = JSON.parse(resp.body);
+  var cand = data.candidates && data.candidates[0];
+  var text = cand && cand.content && cand.content.parts
+    ? cand.content.parts.map(function (p) { return p.text || ""; }).join("")
+    : "";
+  if (!text) return { ok: false, error: "empty_output", detail: cand ? cand.finishReason : "" };
+  return { ok: true, text: text, model: model };
+}
+
+function fetchGemini_(url, payload) {
+  var r = UrlFetchApp.fetch(url, {
+    method: "post",
+    contentType: "application/json",
+    headers: { "x-goog-api-key": key_() },
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+  return { code: r.getResponseCode(), body: r.getContentText() };
+}
+
+/* ---------- 한 줄 추가 (doPost) ---------- */
+function insertRow_(tableName, data) {
+  if (WRITABLE.indexOf(tableName) < 0) return { ok: false, error: "table_not_allowed" };
+  var sheet = db_().getSheetByName(tableName);
+  if (!sheet) return { ok: false, error: "no_table" };
+  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  data = data || {};
+  var row = headers.map(function (h) {
+    if (h === "server_time") return new Date();
+    var v = data[h];
+    if (v === undefined || v === null) return "";
+    if (typeof v === "object") v = JSON.stringify(v);
+    v = String(v).slice(0, 2000);
+    // 시트가 =, +, -, @로 시작하는 값을 수식으로 읽지 않도록
+    return /^[=+\-@]/.test(v) && isNaN(Number(v)) ? "'" + v : v;
+  });
+  sheet.appendRow(row);
+  return { ok: true };
+}
+
+/* ---------- 수업 코드 (doGet용) ---------- */
+function Read(request, table) {
+  var request_id = Number(request.parameter.id);
+  return { success: true, data: _read(table, request_id) };
+}
+
+function Insert(request, table) {
+  var last_col = table.getLastColumn();
+  var headers = table.getRange(1, 1, 1, last_col).getValues()[0];
+  var data = JSON.parse(request.parameter.data);
+  var result = {};
+  try {
+    table.appendRow(prepareRow(data, headers));
+    result.success = true;
+    result.data = data;
+  } catch (error) {
+    result.success = false;
+    result.data = { error: error.message };
+  }
+  return result;
+}
+
+function Update(request, table) {
+  var headers = table.getRange(1, 1, 1, table.getLastColumn()).getValues()[0];
+  var current_data = _read(table, Number(request.parameter.id));
+  var data = JSON.parse(request.parameter.data);
+  var result = {};
+  try {
+    for (var key in data) {
+      table.getRange(current_data.row, headers.indexOf(key) + 1).setValue(data[key]);
+      current_data[key] = data[key];
+    }
+    result.success = true;
+    result.data = current_data;
+  } catch (error) {
+    result.success = false;
+    result.data = { error: error.message };
+  }
+  return result;
+}
+
+function Delete(request, table) {
+  var current_data = _read(table, Number(request.parameter.id));
+  table.deleteRow(current_data.row);
+  return { success: true, data: current_data };
+}
+
+function response() {
+  return {
+    json: function (data) {
+      return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
+    },
+    jsonp: function (req, data) {
+      return ContentService.createTextOutput(req.parameters.callback + "(" + JSON.stringify(data) + ")")
+        .setMimeType(ContentService.MimeType.JAVASCRIPT);
+    }
+  };
+}
+
+function _read(sheet, id) {
+  var data = sheet.getDataRange().getValues();
+  var header = data.shift();
+  var result = data.map(function (row, indx) {
+    var reduced = header.reduce(function (acc, col, i) { acc[col] = row[i]; return acc; }, {});
+    reduced.row = indx + 2;
+    return reduced;
+  });
+  if (id) {
+    return result.filter(function (r) { return r.id === id; }).shift();
+  }
+  return result;
+}
+
+/* 시트 헤더 순서대로 값 정렬. 헤더에 있는 필드가 빠지면 에러 (수업 코드 규칙) */
+function prepareRow(obj, order) {
+  return order.map(function (h) {
+    if (typeof obj[h] === "undefined") throw new Error("The attribute/column <" + h + "> is missing.");
+    return obj[h];
+  });
+}
+
+/* ---------- 도움 함수 ---------- */
+function db_() {
+  var url = PropertiesService.getScriptProperties().getProperty("SHEET_URL");
+  return url ? SpreadsheetApp.openByUrl(url) : SpreadsheetApp.getActiveSpreadsheet();
+}
+
+function key_() {
+  return PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY") || "";
+}
+
+function model_() {
+  return PropertiesService.getScriptProperties().getProperty("GEMINI_MODEL") || DEFAULT_MODEL;
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function foodByName_(name) {
+  for (var i = 0; i < FOODS.length; i++) {
+    if (FOODS[i].name === name) return FOODS[i];
+  }
+  return null;
+}
+
+function allow_(id) {
+  var cache = CacheService.getScriptCache();
+  var hour = Utilities.formatDate(new Date(), "Asia/Seoul", "yyyyMMddHH");
+  var day = hour.slice(0, 8);
+  var uKey = "u_" + String(id || "anon").slice(0, 12) + "_" + hour;
+  var dKey = "d_" + day;
+  var u = Number(cache.get(uKey) || 0);
+  var d = Number(cache.get(dKey) || 0);
+  if (u >= LIMIT_PER_USER_HOUR || d >= LIMIT_PER_DAY) return false;
+  cache.put(uKey, String(u + 1), 3600);
+  cache.put(dKey, String(d + 1), 21600);
+  return true;
+}
+
+function stripFence_(s) {
+  return String(s).replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
+}
+
+function clamp_(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, isNaN(v) ? lo : v));
+}
+
+function round1_(v) {
+  return Math.round(v * 10) / 10;
+}

@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>핏로그 · 위고비 맞은 뒤, 오늘 뭐 먹어야 할까요?</title>
+<meta name="description" content="위고비 등 GLP-1 비만치료제 사용자를 위한 식단·운동·부작용·체중 통합 관리 앱. 출시 알림을 신청하세요.">
+<meta property="og:title" content="핏로그 · 위고비 맞은 뒤, 오늘 뭐 먹어야 할까요?">
+<meta property="og:description" content="위고비 투여 일정, 단백질·수분, 부작용, 체중을 한 화면에. 진료 때 보여줄 주간 리포트까지.">
+<meta property="og:image" content="img/hero.jpg">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 72 72%27%3E%3Crect width=%2772%27 height=%2772%27 rx=%2718%27 fill=%27%230f8a6c%27/%3E%3Cpath d=%27M41%2021C34%2021%2030.5%2024.5%2030.5%2031V44c0%205%202.8%208%207.2%208%27 fill=%27none%27 stroke=%27%23fff%27 stroke-width=%278%27 stroke-linecap=%27round%27/%3E%3Cpath d=%27M37.7%2052c4.4%200%207.3-3%207.3-8V20%27 fill=%27none%27 stroke=%27%23FFC83D%27 stroke-width=%278%27 stroke-linecap=%27round%27/%3E%3Cpath d=%27M22%2033.5h15.5%27 stroke=%27%23FFC83D%27 stroke-width=%278%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@700;900&display=swap">
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://unpkg.com/axios@1.7.7/dist/axios.min.js"></script>
+<style>
+  :root {
+    --ink: #191f28;
+    --sub: #4e5968;
+    --mute: #8b95a1;
+    --line: #e5e8eb;
+    --bg: #f2f4f6;
+    --card: #ffffff;
+    --brand: #0f8a6c;
+    --brand-dark: #0b6a53;
+    --brand-soft: #e3f4ee;
+    --warn: #c8742a;
+    --warn-soft: #fbf1e6;
+    --warn-dark: #8a4e17;
+    --shadow: 0 1px 2px rgba(25,31,40,.04), 0 12px 32px rgba(25,31,40,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: "Pretendard", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    color: var(--ink); background: #fff; line-height: 1.6; word-break: keep-all;
+    letter-spacing: -.01em; -webkit-font-smoothing: antialiased;
+  }
+  img { display: block; max-width: 100%; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+  /* header */
+  header { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.88); backdrop-filter: saturate(180%) blur(12px); border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 20px; letter-spacing: -.03em; color: var(--ink); text-decoration: none; }
+  .logo .mark { width: 30px; height: 30px; display: block; }
+  .logo .mark svg { width: 100%; height: 100%; display: block; }
+  nav.menu { display: flex; gap: 22px; }
+  nav.menu a { color: var(--sub); text-decoration: none; font-size: 15px; font-weight: 600; }
+  nav.menu a:hover { color: var(--ink); }
+  .head-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+  .lang { display: inline-flex; background: var(--bg); border-radius: 10px; padding: 3px; }
+  .lang button { border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 700; color: var(--mute); padding: 5px 10px; border-radius: 8px; cursor: pointer; letter-spacing: .02em; }
+  .lang button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(25,31,40,.12); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; cursor: pointer; font: inherit; font-weight: 700; text-decoration: none;
+         background: var(--brand); color: #fff; padding: 0 24px; height: 54px; border-radius: 14px; font-size: 17px; transition: background .15s, transform .15s; }
+  .btn:hover { background: var(--brand-dark); }
+  .btn:active { transform: scale(.98); }
+  .btn.sm { height: 40px; padding: 0 16px; font-size: 14px; border-radius: 11px; }
+  .btn.ghost { background: var(--bg); color: var(--ink); }
+  .btn.ghost:hover { background: var(--line); }
+
+  /* hero */
+  .hero { padding: 72px 0 88px; background: linear-gradient(180deg, #fff 0%, #f6faf8 100%); overflow: hidden; }
+  .hero .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; background: var(--brand-soft); color: var(--brand-dark); font-weight: 700; font-size: 14px; padding: 7px 14px; border-radius: 999px; }
+  .eyebrow i { width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
+  .hero h1 { font-size: 54px; line-height: 1.2; letter-spacing: -.045em; margin: 22px 0 20px; font-weight: 800; }
+  .hero h1 em { font-style: normal; color: var(--brand); }
+  .hero p.lead { font-size: 19px; color: var(--sub); margin-bottom: 32px; max-width: 30em; }
+  .cta-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--sub); background: #fff; border: 1px solid var(--line); padding: 7px 12px; border-radius: 12px; }
+  .chip svg { width: 15px; height: 15px; color: var(--brand); }
+
+  .visual { position: relative; height: 600px; }
+  .visual .photo { position: absolute; right: 0; top: 0; width: 82%; height: 470px; border-radius: 32px; overflow: hidden; box-shadow: var(--shadow); }
+  .visual .photo img { width: 100%; height: 100%; object-fit: cover; }
+  .visual .phone { position: absolute; left: 0; bottom: 0; }
+  .float { position: absolute; right: -8px; bottom: 54px; background: #fff; border-radius: 18px; padding: 14px 16px; box-shadow: var(--shadow); width: 240px; display: flex; gap: 12px; align-items: flex-start; }
+  .float .ic { flex: none; width: 36px; height: 36px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); display: grid; place-items: center; font-weight: 800; }
+  .float b { display: block; font-size: 14px; }
+  .float span { display: block; font-size: 13px; color: var(--sub); line-height: 1.45; margin-top: 2px; }
+
+  /* phone mock */
+  .phone { position: relative; width: 270px; border-radius: 50px; padding: 5px;
+           background: linear-gradient(145deg, #f4f5f7 0%, #d7dbe0 45%, #eef0f2 100%);
+           box-shadow: inset 0 0 0 1px rgba(255,255,255,.9), 0 0 0 1px #c9ced4, 0 30px 70px rgba(25,31,40,.20), 0 8px 20px rgba(25,31,40,.08); }
+  .phone::before, .phone::after { content: ""; position: absolute; width: 3px; border-radius: 2px; background: #cfd4da; }
+  .phone::before { left: -3px; top: 110px; height: 52px; }
+  .phone::after { right: -3px; top: 140px; height: 72px; }
+  .screen { position: relative; background: var(--bg); border-radius: 45px; padding: 14px 14px 18px; overflow: hidden; box-shadow: 0 0 0 2px #2b2f35; }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 70px; height: 21px; border-radius: 12px; background: #0b0c0e; }
+  .status { display: flex; justify-content: space-between; align-items: center; height: 24px; font-size: 12px; font-weight: 700; color: var(--ink); padding: 0 12px 0 16px; margin-bottom: 12px; }
+  .status .icons { display: flex; gap: 3px; align-items: center; }
+  .status svg { display: block; height: 9px; width: auto; }
+  .home-bar { width: 96px; height: 4px; border-radius: 3px; background: #191f28; opacity: .85; margin: 12px auto 0; }
+  .screen .top { display: flex; justify-content: space-between; align-items: baseline; margin: 2px 4px 12px; }
+  .screen .top strong { font-size: 17px; letter-spacing: -.03em; }
+  .screen .top span { font-size: 11px; color: var(--mute); font-weight: 600; }
+  .tile { background: var(--card); border-radius: 16px; padding: 12px 13px; margin-bottom: 8px; }
+  .tile .k { font-size: 11px; color: var(--mute); font-weight: 600; }
+  .tile .v { font-size: 15px; font-weight: 800; letter-spacing: -.02em; }
+  .bar { height: 7px; border-radius: 99px; background: var(--bg); margin-top: 8px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--brand); border-radius: 99px; }
+  .bar.blue i { background: #3b82f6; }
+  .tile.warn { background: var(--warn-soft); }
+  .tile.warn .v { color: var(--warn-dark); }
+  .tile.warn p { font-size: 11px; color: #6b4a26; margin-top: 4px; line-height: 1.5; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  /* sections */
+  section { padding: 104px 0; }
+  section.gray { background: var(--bg); }
+  .sec-head { margin-bottom: 48px; max-width: 640px; }
+  .sec-head.center { text-align: center; margin-left: auto; margin-right: auto; }
+  .kicker { font-size: 15px; font-weight: 800; color: var(--brand); margin-bottom: 10px; }
+  .sec-head h2 { font-size: 40px; letter-spacing: -.04em; line-height: 1.28; font-weight: 800; }
+  .sec-head p { color: var(--sub); margin-top: 14px; font-size: 18px; }
+
+  /* story: 흐리게·어둡게 깐 배경 사진 위 스토리 */
+  .scene { position: relative; overflow: hidden; color: #fff; padding: 128px 0; isolation: isolate; }
+  .scene::before { content: ""; position: absolute; inset: 0; background: var(--bg) no-repeat; background-size: cover; background-position: var(--pos, center); z-index: -2; }
+  .scene::after { content: ""; position: absolute; inset: 0; z-index: -1; }
+  .scene-1::after { background: linear-gradient(120deg, rgba(8,20,17,.6), rgba(8,20,17,.15)); }
+  .scene-2::after { background: linear-gradient(180deg, rgba(38,20,6,.6), rgba(18,10,4,.8)); }
+  .scene-3::after { background: linear-gradient(180deg, rgba(6,40,31,.55), rgba(6,40,31,.82)); }
+  .step-no { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 800; color: #9fe3cb; letter-spacing: .06em; }
+  .step-no::after { content: ""; width: 40px; height: 2px; background: rgba(255,255,255,.3); }
+  .scene-2 .step-no { color: #ffc98a; }
+  .scene h2 { font-size: 48px; letter-spacing: -.045em; line-height: 1.25; font-weight: 800; margin: 16px 0 18px; }
+  .scene p.desc { color: rgba(255,255,255,.8); font-size: 19px; max-width: 32em; }
+  .scene-in { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
+  .glass { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); border-radius: 28px; padding: 34px; }
+  .glass .big { font-size: 80px; font-weight: 800; letter-spacing: -.05em; line-height: 1; }
+  .glass .big small { font-size: 32px; margin-left: 4px; }
+  .glass .lbl { font-size: 17px; font-weight: 700; margin-top: 12px; }
+  .glass .lbl-sub { font-weight: 600; font-size: 14px; color: rgba(255,255,255,.6); }
+  .gchart { display: block; width: 100%; max-width: 340px; height: auto; margin: 22px auto 0; overflow: visible; }
+  .pens { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .glass-wide { margin-top: 88px; display: grid; grid-template-columns: 1fr 1.1fr; gap: 24px 56px; align-items: center; padding: 44px 48px; }
+  .glass-wide .gchart { max-width: 420px; margin: 0 auto; }
+  .glass-wide .stat-row { margin-top: 28px; max-width: 380px; }
+  .glass-wide .src { grid-column: 1 / -1; margin-top: 4px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.12); }
+  .pens figure { margin: 0; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 16px; overflow: hidden; }
+  .pens img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+  .pens figcaption { font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,.75); padding: 8px 12px 10px; line-height: 1.4; }
+  .stat-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+  .stat-row div { background: rgba(255,255,255,.1); border-radius: 16px; padding: 14px 16px; }
+  .stat-row b { display: block; font-size: 24px; letter-spacing: -.03em; }
+  .stat-row span { font-size: 13px; color: rgba(255,255,255,.7); }
+  .src { font-size: 12.5px; color: rgba(255,255,255,.55); margin-top: 14px; line-height: 1.5; }
+  .src a { color: inherit; }
+  .scene-head { text-align: center; margin: 0 auto 56px; }
+  .scene-head p.desc { margin: 0 auto; }
+  .clips { display: grid; gap: 128px; max-width: 680px; margin: 0 auto; }
+  .clip { display: grid; gap: 32px; text-align: center; text-decoration: none; color: inherit; }
+  .clip .paper { text-align: left; }
+  .clip-no { display: block; font-size: 15px; font-weight: 800; color: rgba(255,255,255,.45); letter-spacing: .08em; }
+  .clip .kw { position: relative; display: inline-block; font-size: 64px; font-weight: 800; letter-spacing: -.05em; line-height: 1.1; color: transparent; margin-top: 6px; }
+  .clip .kw::before, .clip .kw::after { content: attr(data-text); position: absolute; left: 0; top: 0; width: 100%; white-space: nowrap; }
+  .clip .kw::before { color: #e2e2e2; clip-path: polygon(0 0, 100% 0, 100% 49%, 0 57%); transform: translateX(-1px); }
+  .clip .kw::after { color: #c4c4c4; clip-path: polygon(0 58%, 100% 50%, 100% 100%, 0 100%); transform: translate(1px, 1px); }
+  .clip .kw-sub { display: block; font-size: 19px; font-weight: 700; color: rgba(255,255,255,.85); margin-top: 10px; }
+  .paper { display: block; color: #fff; }
+  .clip:hover .paper .go { text-decoration: underline; }
+  .js .clip { opacity: 0; transform: translateY(48px); transition: opacity .7s ease, transform .7s ease; }
+  .js .clip.in { opacity: 1; transform: none; }
+  .paper .meta { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid rgba(255,255,255,.35); padding-bottom: 10px; font-size: 13px; color: rgba(255,255,255,.6); }
+  .paper .meta b { color: #fff; font-size: 14px; }
+  .paper .ph { position: relative; display: block; margin: 14px 0 0; border-radius: 3px; overflow: hidden; }
+  .paper .ph img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; filter: saturate(.75) contrast(1.05); }
+  .paper .ph .cap { position: absolute; right: 6px; bottom: 6px; font-size: 10.5px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55); padding: 2px 6px; border-radius: 4px; }
+  .paper .hl { display: block; font-family: "Noto Serif KR", serif; font-size: 26px; font-weight: 800; line-height: 1.45; letter-spacing: -.03em; margin: 18px 0 14px; }
+  .paper .fact { display: block; font-size: 15.5px; color: rgba(255,255,255,.75); line-height: 1.65; }
+  .paper .go { display: block; font-size: 13.5px; font-weight: 700; color: #ffc98a; margin-top: 14px; }
+  .scene-end { text-align: center; }
+  .scene-end p.desc { margin: 0 auto 32px; }
+  .scene-end .btn { background: #fff; color: var(--brand-dark); }
+  .scene-end .btn:hover { background: var(--brand-soft); }
+
+  /* 위젯·폰 안 그래프 */
+  .spark { display: block; width: 100%; height: 30px; margin-top: 6px; }
+  .wbars { display: flex; align-items: flex-end; gap: 5px; height: 46px; margin-top: 8px; }
+  .wbars i { flex: 1; border-radius: 4px 4px 2px 2px; background: var(--brand-soft); }
+  .wbars i.ok { background: var(--brand); }
+  .wbars i.today { background: #FFC83D; }
+  .wdays { display: flex; gap: 5px; margin-top: 4px; }
+  .wdays span { flex: 1; text-align: center; font-size: 10px; color: var(--mute); font-weight: 700; }
+  .widget .wbars { height: 64px; gap: 7px; }
+  .symgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 10px; }
+  .symgrid i { height: 22px; border-radius: 6px; background: var(--bg); }
+  .symgrid i.l1 { background: #fbe3c7; }
+  .symgrid i.l2 { background: #f2b878; }
+  .symgrid i.l3 { background: var(--warn); }
+  .widget .chart { display: block; width: 100%; height: 72px; margin-top: 8px; }
+  .widget { min-width: 260px; }
+
+  /* problem */
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .pcard { background: var(--card); border-radius: 24px; overflow: hidden; box-shadow: var(--shadow); }
+  .pcard .img { height: 220px; overflow: hidden; }
+  .pcard .img img { width: 100%; height: 100%; object-fit: cover; transition: transform .5s; }
+  .pcard:hover .img img { transform: scale(1.04); }
+  .pcard .body { padding: 24px 24px 28px; }
+  .pcard .num { font-size: 13px; font-weight: 800; color: var(--brand); letter-spacing: .04em; }
+  .pcard h3 { font-size: 21px; margin: 6px 0 8px; letter-spacing: -.03em; }
+  .pcard p { color: var(--sub); font-size: 15.5px; }
+
+  /* features */
+  .feat { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: center; }
+  .feat + .feat { margin-top: 88px; }
+  .feat.rev .fig { order: 2; }
+  .fig { position: relative; border-radius: 28px; overflow: hidden; height: 400px; box-shadow: var(--shadow); }
+  .fig img { width: 100%; height: 100%; object-fit: cover; }
+  .widget { position: absolute; left: 20px; bottom: 20px; background: rgba(255,255,255,.96); backdrop-filter: blur(8px); border-radius: 18px; padding: 14px 16px; min-width: 230px; box-shadow: 0 10px 30px rgba(25,31,40,.18); }
+  .widget .k { font-size: 12px; color: var(--mute); font-weight: 700; }
+  .widget .v { font-size: 17px; font-weight: 800; letter-spacing: -.03em; margin-top: 2px; }
+  .widget .bar { background: var(--bg); }
+  .widget .tag { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: var(--brand-soft); color: var(--brand-dark); }
+  .widget .tag.w { background: var(--warn-soft); color: var(--warn-dark); }
+  .days { display: flex; gap: 5px; margin-top: 10px; }
+  .days span { width: 26px; height: 30px; border-radius: 8px; background: var(--bg); font-size: 11px; font-weight: 700; color: var(--mute); display: grid; place-items: center; }
+  .days span.on { background: var(--brand); color: #fff; }
+  .ftext .label { display: inline-block; font-size: 14px; font-weight: 800; color: var(--brand); background: var(--brand-soft); padding: 6px 12px; border-radius: 10px; }
+  .ftext h3 { font-size: 34px; letter-spacing: -.04em; line-height: 1.3; margin: 16px 0 14px; font-weight: 800; }
+  .ftext p { color: var(--sub); font-size: 18px; }
+  .ftext ul { list-style: none; margin-top: 20px; }
+  .ftext li { position: relative; padding-left: 28px; color: var(--ink); font-size: 16px; font-weight: 600; margin-top: 10px; }
+  .ftext li::before { content: ""; position: absolute; left: 0; top: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--brand-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f8a6c' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/12px no-repeat; }
+
+  /* compare */
+  .cmp-wrap { background: var(--card); border-radius: 24px; box-shadow: var(--shadow); overflow: hidden; }
+  table.cmp { width: 100%; border-collapse: collapse; }
+  table.cmp th, table.cmp td { padding: 20px 24px; text-align: left; border-bottom: 1px solid var(--line); font-size: 16px; }
+  table.cmp th { font-size: 14px; color: var(--mute); font-weight: 700; }
+  table.cmp th:nth-child(3) { color: var(--brand); }
+  table.cmp td:first-child { font-weight: 700; width: 22%; }
+  table.cmp td:nth-child(2) { color: var(--mute); }
+  table.cmp td:nth-child(3) { font-weight: 700; color: var(--ink); background: #f7fcfa; }
+  table.cmp th:nth-child(3) { background: #f7fcfa; }
+  table.cmp tr:last-child td { border-bottom: 0; }
+
+  /* quote */
+  .voice { display: grid; grid-template-columns: .9fr 1.1fr; gap: 56px; align-items: center; }
+  .voice .fig { height: 360px; }
+  blockquote { font-size: 27px; line-height: 1.55; font-weight: 700; letter-spacing: -.03em; }
+  blockquote::before { content: "“"; display: block; font-size: 72px; line-height: .8; color: var(--brand); font-family: Georgia, serif; margin-bottom: 8px; }
+  .cite { color: var(--mute); margin-top: 20px; font-size: 15px; font-weight: 600; }
+
+  /* form */
+  .signup { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
+  .signup .sec-head { margin-bottom: 0; }
+  .perks { list-style: none; margin-top: 28px; }
+  .perks li { display: flex; gap: 14px; align-items: flex-start; margin-top: 16px; }
+  .perks .n { flex: none; width: 32px; height: 32px; border-radius: 10px; background: var(--brand-soft); color: var(--brand-dark); font-weight: 800; font-size: 14px; display: grid; place-items: center; }
+  .perks b { display: block; font-size: 16px; }
+  .perks span { color: var(--sub); font-size: 15px; }
+  .form-box { background: var(--card); border-radius: 28px; padding: 36px 32px; box-shadow: var(--shadow); }
+  .form-box h3 { font-size: 24px; letter-spacing: -.03em; }
+  .form-box .sub { color: var(--sub); margin: 6px 0 18px; font-size: 15px; }
+  label { display: block; font-weight: 700; font-size: 14px; margin: 16px 0 8px; }
+  input, textarea { width: 100%; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); transition: background .15s, border-color .15s; }
+  input:focus, textarea:focus { outline: none; border-color: var(--brand); background: #fff; }
+  textarea { resize: vertical; min-height: 110px; }
+  .form-box .btn { width: 100%; margin-top: 22px; }
+  .form-box .btn[disabled] { opacity: .6; cursor: wait; }
+  .privacy { font-size: 12.5px; color: var(--mute); margin-top: 12px; text-align: center; }
+
+  footer { padding: 40px 0 56px; color: var(--mute); font-size: 13px; border-top: 1px solid var(--line); }
+  footer p + p { margin-top: 6px; }
+  footer a { color: inherit; }
+
+
+  /* 움직임: 스크롤 등장 + 떠 있는 효과 */
+  @keyframes floatY { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+  @keyframes floatYs { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+  .visual .phone { animation: floatY 6s ease-in-out infinite; }
+  .float { animation: floatYs 4.5s ease-in-out -1.5s infinite; }
+  .widget { animation: floatYs 5s ease-in-out infinite; }
+  .feat:nth-child(even) .widget { animation-delay: -2.5s; }
+  .hero .eyebrow, .hero h1, .hero p.lead, .hero .cta-row, .hero .chips { animation: fadeUp .8s cubic-bezier(.2,.7,.2,1) both; }
+  .hero h1 { animation-delay: .08s; }
+  .hero p.lead { animation-delay: .16s; }
+  .hero .cta-row { animation-delay: .24s; }
+  .hero .chips { animation-delay: .32s; }
+  .visual { animation: fadeUp 1s cubic-bezier(.2,.7,.2,1) .2s both; }
+  .js .rv { opacity: 0; transform: translateY(40px); transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); transition-delay: var(--d, 0s); }
+  .js .rv.in { opacity: 1; transform: none; }
+
+  /* 모바일 하단 고정 신청 버튼 */
+  .m-cta { display: none; }
+
+  /* popup */
+  .modal { position: fixed; inset: 0; background: rgba(25,31,40,.5); display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+  .modal.show { display: flex; }
+  .modal .box { background: #fff; border-radius: 26px; padding: 36px 28px 28px; max-width: 380px; width: 100%; text-align: center; }
+  .modal .check { width: 56px; height: 56px; border-radius: 50%; background: var(--brand-soft); margin: 0 auto 16px; display: grid; place-items: center; }
+  .modal .check svg { width: 28px; height: 28px; }
+  .modal h3 { font-size: 22px; margin-bottom: 8px; letter-spacing: -.03em; }
+  .modal p { color: var(--sub); margin-bottom: 24px; }
+  .modal .btn { width: 100%; }
+
+  @media (max-width: 960px) {
+    nav.menu { display: none; }
+    .hero { padding: 40px 0 56px; }
+    .hero .wrap, .feat, .voice, .signup { grid-template-columns: 1fr; gap: 36px; }
+    .feat.rev .fig { order: 0; }
+    .scene { padding: 84px 0; }
+    .scene-in { grid-template-columns: 1fr; gap: 32px; }
+    .scene h2 { font-size: 32px; }
+    .scene p.desc { font-size: 16px; }
+    .glass { padding: 26px 22px; }
+    .glass-wide { grid-template-columns: 1fr; margin-top: 40px; gap: 22px; }
+    .glass-wide .stat-row { margin-top: 18px; max-width: none; }
+    .pens { grid-template-columns: 1fr; gap: 16px; }
+    .pens img { aspect-ratio: 2 / 1; }
+    .glass .big { font-size: 60px; }
+    .clips { gap: 72px; }
+    .clip { gap: 20px; text-align: left; }
+    .clip .kw { font-size: 40px; }
+    .clip .kw-sub { font-size: 16px; }
+    .scene-head { text-align: left; margin-bottom: 40px; }
+    .widget { min-width: 0; right: 16px; }
+    .feat + .feat { margin-top: 64px; }
+    .hero h1 { font-size: 38px; }
+    .hero p.lead { font-size: 17px; }
+    .visual { height: 700px; max-width: 460px; width: 100%; margin: 0 auto; }
+    .visual .phone { bottom: 24px; }
+    .visual .photo { width: 78%; height: 400px; }
+    .float { right: 0; bottom: 30px; width: 210px; }
+    .grid3 { grid-template-columns: 1fr; }
+    section { padding: 72px 0; }
+    .sec-head h2 { font-size: 30px; }
+    .sec-head p, .ftext p { font-size: 16px; }
+    .ftext h3 { font-size: 26px; }
+    .fig, .voice .fig { height: 300px; }
+    blockquote { font-size: 21px; }
+    table.cmp th, table.cmp td { padding: 14px 14px; font-size: 14px; }
+    .form-box { padding: 28px 20px; }
+  }
+  @media (max-width: 480px) {
+    header .wrap { gap: 10px; }
+    .head-right .btn.sm { display: none; }
+    .hero h1 { font-size: 33px; }
+    .visual { height: 650px; margin-top: 12px; }
+    .visual .photo { height: 430px; border-radius: 28px; }
+    .phone { width: 236px; }
+    .float { display: none; }
+    .cta-row .btn { width: 100%; }
+    table.cmp th, table.cmp td { padding: 13px 10px; font-size: 13.5px; }
+    table.cmp th, table.cmp td:first-child { white-space: nowrap; width: auto; }
+    .wrap { padding: 0 18px; }
+    section { padding: 60px 0; }
+    .scene { padding: 68px 0; }
+    .scene h2 { font-size: 28px; }
+    .sec-head { margin-bottom: 32px; }
+    .sec-head h2 { font-size: 27px; }
+    .hero h1 { font-size: 32px; margin: 16px 0 14px; }
+    .hero p.lead { font-size: 16px; margin-bottom: 24px; }
+    .eyebrow { font-size: 12.5px; padding: 6px 12px; }
+    .chips { margin-top: 20px; }
+    .chip { font-size: 13px; padding: 6px 10px; }
+    .glass .big { font-size: 52px; }
+    .glass .big small { font-size: 24px; }
+    .pens { gap: 12px; }
+    .pens figcaption { font-size: 11.5px; padding: 6px 9px 8px; }
+    .paper .hl { font-size: 20px; }
+    .pcard .img { height: 190px; }
+    .pcard .body { padding: 20px; }
+    .fig, .voice .fig { height: 260px; border-radius: 22px; }
+    .widget { left: 12px; right: 12px; bottom: 12px; padding: 12px 14px; }
+    .widget .v { font-size: 15px; }
+    .ftext h3 { font-size: 24px; }
+    .ftext li { font-size: 15px; }
+    blockquote { font-size: 19px; }
+    .form-box { padding: 24px 18px; border-radius: 22px; }
+    .m-cta { display: flex; position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 30; height: 52px; border-radius: 14px; box-shadow: 0 10px 30px rgba(15,138,108,.35); transform: translateY(140%); transition: transform .3s; }
+    .m-cta.show { transform: none; }
+    footer { padding-bottom: 96px; }
+    /* 여유 있게 읽히도록 간격 확대 */
+    .wrap { padding: 0 24px; }
+    section { padding: 96px 0; }
+    .scene { padding: 112px 0; }
+    .hero { padding: 64px 0 88px; }
+    .hero h1 { margin: 28px 0 24px; line-height: 1.32; }
+    .hero p.lead { margin-bottom: 44px; line-height: 1.8; }
+    .cta-row { gap: 14px; }
+    .chips { margin-top: 40px; gap: 10px; }
+    .hero .wrap { gap: 64px; }
+    .sec-head { margin-bottom: 48px; }
+    .sec-head h2, .scene h2 { line-height: 1.38; }
+    .sec-head p, .ftext p, .scene p.desc { line-height: 1.8; margin-top: 16px; }
+    .scene h2 { margin: 18px 0 20px; }
+    .scene-in { gap: 44px; }
+    .pens { gap: 20px; }
+    .glass-wide { margin-top: 64px; gap: 28px; }
+    .stat-row { gap: 14px; margin-top: 26px; }
+    .scene-head { margin-bottom: 64px; }
+    .clips { gap: 120px; }
+    .clip { gap: 28px; }
+    .paper .meta { padding-bottom: 12px; }
+    .paper .hl { margin: 22px 0 18px; line-height: 1.55; }
+    .paper .fact { line-height: 1.85; }
+    .paper .go { margin-top: 20px; }
+    .grid3 { gap: 32px; }
+    .pcard .body { padding: 26px 22px 30px; }
+    .pcard p, .perks span { line-height: 1.75; }
+    .feat { gap: 36px; }
+    .feat + .feat { margin-top: 104px; }
+    .ftext h3 { margin: 18px 0 16px; line-height: 1.38; }
+    .ftext li { margin-top: 14px; }
+    .voice, .signup { gap: 44px; }
+    blockquote { line-height: 1.7; }
+    .form-box { padding: 30px 22px; }
+    label { margin: 20px 0 10px; }
+    .widget { animation-name: floatYs; }
+    .m-cta { display: none; }
+    footer { padding-bottom: 56px; }
+  }
+  @media (max-width: 360px) {
+    .hero h1 { font-size: 29px; }
+    .scene h2 { font-size: 25px; }
+    .clip .kw { font-size: 34px; }
+    .phone { width: 220px; }
+  }
+  @media (hover: none) {
+    .pcard:hover .img img { transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .js .clip, .js .rv { opacity: 1; transform: none; transition: none; }
+    .visual .phone, .float, .widget, .hero .eyebrow, .hero h1, .hero p.lead, .hero .cta-row, .hero .chips, .visual { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="logo" href="#top">
+      <span class="mark"><svg viewBox="0 0 72 72" aria-hidden="true"><rect width="72" height="72" rx="20" fill="#0f8a6c"/><path d="M41 21C34 21 30.5 24.5 30.5 31V44c0 5 2.8 8 7.2 8" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><path d="M37.7 52c4.4 0 7.3-3 7.3-8V20" fill="none" stroke="#FFC83D" stroke-width="8" stroke-linecap="round"/><path d="M22 33.5h15.5" stroke="#FFC83D" stroke-width="8" stroke-linecap="round"/></svg></span>
+      <span data-i18n="brand">핏로그</span>
+    </a>
+    <nav class="menu">
+      <a href="#problem" data-i18n="nav1">고민</a>
+      <a href="#features" data-i18n="nav2">기능</a>
+      <a href="#compare" data-i18n="nav3">비교</a>
+    </nav>
+    <div class="head-right">
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-lang="ko" class="on">KO</button>
+        <button type="button" data-lang="en">EN</button>
+      </div>
+      <a class="btn sm" href="app.html" data-app data-i18n="navCta">바로 써 보기</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- 1. Hero -->
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <span class="eyebrow"><i></i><span data-i18n="eyebrow">위고비 · 마운자로 등 GLP-1 사용자를 위한 앱</span></span>
+        <h1 data-i18n="h1">위고비 맞은 뒤,<br><em>오늘 뭐 먹어야</em> 할까요?</h1>
+        <p class="lead" data-i18n="lead">위고비 맞는 날부터 다음 진료까지,<br>먹을 것·증상·체중을 한 화면에서 챙겨요.</p>
+        <div class="cta-row">
+          <a class="btn" href="app.html" data-app data-i18n="cta">식사 사진으로 단백질 확인하기</a>
+          <a class="btn ghost" href="#features" data-i18n="cta2">기능 살펴보기</a>
+        </div>
+        <div class="chips">
+          <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span data-i18n="chip1">위고비 일정</span></span>
+          <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/></svg><span data-i18n="chip2">단백질 · 수분</span></span>
+          <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg><span data-i18n="chip3">부작용 가이드</span></span>
+          <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span data-i18n="chip4">주간 리포트</span></span>
+        </div>
+      </div>
+
+      <div class="visual">
+        <div class="photo"><img src="img/hero.jpg" alt="" data-i18n-alt="altHero" fetchpriority="high"></div>
+        <div class="phone" aria-hidden="true">
+          <div class="screen">
+            <div class="island"></div>
+            <div class="status"><span>9:41</span><span class="icons">
+              <svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#191f28"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="#191f28"/><rect x="10" y="3" width="3" height="9" rx="1" fill="#191f28"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#191f28"/></svg>
+              <svg viewBox="0 0 16 12"><path d="M8 11.5l2.2-2.6a3.4 3.4 0 0 0-4.4 0z M3.6 6.6a6.8 6.8 0 0 1 8.8 0l-1.4 1.6a4.7 4.7 0 0 0-6 0z M1.2 3.8a10.4 10.4 0 0 1 13.6 0L13.4 5.4a8.3 8.3 0 0 0-10.8 0z" fill="#191f28"/></svg>
+              <svg viewBox="0 0 27 12"><rect x=".5" y=".5" width="22" height="11" rx="3.2" fill="none" stroke="#191f28" stroke-opacity=".4"/><rect x="2" y="2" width="16" height="8" rx="2" fill="#191f28"/><rect x="24" y="4" width="2" height="4" rx="1" fill="#191f28" fill-opacity=".4"/></svg>
+            </span></div>
+            <div class="top"><strong data-i18n="m_title">오늘의 관리</strong><span data-i18n="m_day">위고비 3일째 · 0.5mg</span></div>
+            <div class="tile">
+              <div class="k" data-i18n="m_protein">단백질</div>
+              <div class="v" data-i18n="m_proteinV">42g / 목표 80g</div>
+              <div class="bar"><i style="width:52%"></i></div>
+            </div>
+            <div class="row2">
+              <div class="tile">
+                <div class="k" data-i18n="m_water">수분</div>
+                <div class="v">1.2L</div>
+                <div class="bar blue"><i style="width:60%"></i></div>
+              </div>
+              <div class="tile">
+                <div class="k" data-i18n="m_weight">체중 · 4주</div>
+                <div class="v">−3.4kg</div>
+                <svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path d="M2 6 L18 9 L34 8 L50 15 L66 17 L82 22 L98 25" fill="none" stroke="#0f8a6c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="98" cy="25" r="3" fill="#0f8a6c"/></svg>
+              </div>
+            </div>
+            <div class="tile">
+              <div class="k" data-i18n="m_week">이번 주 단백질 목표 달성</div>
+              <div class="wbars"><i class="ok" style="height:92%"></i><i class="ok" style="height:100%"></i><i style="height:64%"></i><i class="ok" style="height:96%"></i><i class="ok" style="height:100%"></i><i style="height:58%"></i><i class="today" style="height:52%"></i></div>
+              <div class="wdays"><span data-i18n="d1">월</span><span data-i18n="d2">화</span><span data-i18n="d3">수</span><span data-i18n="d4">목</span><span data-i18n="d5">금</span><span data-i18n="d6">토</span><span data-i18n="d7">일</span></div>
+            </div>
+            <div class="tile warn">
+              <div class="k" data-i18n="m_sym">기록한 증상</div>
+              <div class="v" data-i18n="m_symV">메스꺼움 · 약함</div>
+              <p data-i18n="m_symP">투여 초기에 흔한 증상이에요. 조금씩 나눠 드세요.</p>
+            </div>
+            <div class="home-bar"></div>
+          </div>
+        </div>
+        <div class="float" aria-hidden="true">
+          <div class="ic">!</div>
+          <div><b data-i18n="f_t">오늘 단백질 38g 남았어요</b><span data-i18n="f_s">저녁엔 두부·달걀처럼 부드러운 단백질을 조금씩</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Story: 흐리게·어둡게 깐 배경 사진 위 스토리 3장 -->
+  <section id="story" class="scene scene-1" style="--bg:url('img/bg1.jpg'); --pos:center 58%">
+    <div class="wrap scene-in">
+      <div>
+        <span class="step-no">01</span>
+        <h2 data-i18n="s1h">요즘 위고비·마운자로,<br>많이들 맞으시죠?</h2>
+        <p class="desc" data-i18n="s1p">마운자로는 국내 출시 10개월 만에 처방 150만 건을 넘겼고, 그중 절반 이상이 20·30대입니다. 이제 비만치료제는 주변에서 흔히 듣는 이야기가 됐어요.</p>
+      </div>
+      <div class="pens">
+          <figure><img src="img/pen_sema.jpg" alt="" loading="lazy"><figcaption data-i18n="pen1">세마글루타이드 펜 (위고비 성분)</figcaption></figure>
+          <figure><img src="img/pen_mj.jpg" alt="" loading="lazy"><figcaption data-i18n="pen2">마운자로 퀵펜 (티르제파타이드)</figcaption></figure>
+      </div>
+    </div>
+    <div class="wrap">
+      <div class="glass glass-wide">
+        <div class="gw-num">
+        <div class="big">150<small data-i18n="s1unit">만 건</small></div>
+        <div class="lbl" data-i18n="s1lbl">마운자로 국내 누적 처방<br><span class="lbl-sub">2025년 8월 출시 ~ 2026년 5월</span></div>
+        <div class="stat-row">
+          <div><b>52.9%</b><span data-i18n="s1a">20·30대 비중</span></div>
+          <div><b data-i18n="s1bV">14.7배</b><span data-i18n="s1b">월 처방, 첫 달 대비</span></div>
+        </div>
+        </div>
+        <svg class="gchart" viewBox="0 0 300 170" role="img" aria-label="월 처방 1.9만 건에서 27.3만 건으로 증가">
+          <g stroke="rgba(255,255,255,.14)" stroke-width="1"><line x1="0" y1="20" x2="300" y2="20"/><line x1="0" y1="60" x2="300" y2="60"/><line x1="0" y1="100" x2="300" y2="100"/></g>
+          <line x1="0" y1="140" x2="300" y2="140" stroke="rgba(255,255,255,.4)" stroke-width="1"/>
+          <rect x="56" y="131" width="40" height="9" rx="4" fill="rgba(255,255,255,.55)"/>
+          <rect x="204" y="20" width="40" height="120" rx="6" fill="#FFC83D"/>
+          <text x="76" y="122" text-anchor="middle" fill="#fff" font-size="13" font-weight="800">1.9만</text>
+          <text x="224" y="13" text-anchor="middle" fill="#FFC83D" font-size="13" font-weight="800">27.3만</text>
+          <path d="M104 126 C150 120 170 70 196 34" fill="none" stroke="#FFC83D" stroke-width="2" stroke-dasharray="4 5"/>
+          <path d="M189 32 L198 30 L196 39" fill="none" stroke="#FFC83D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="118" y="70" width="52" height="24" rx="12" fill="#FFC83D"/>
+          <text x="144" y="86" text-anchor="middle" fill="#3d2a00" font-size="13" font-weight="800">×14.7</text>
+          <text x="76" y="160" text-anchor="middle" fill="rgba(255,255,255,.65)" font-size="11.5" font-weight="600" data-i18n="gx1">2025.8 첫 달</text>
+          <text x="224" y="160" text-anchor="middle" fill="rgba(255,255,255,.65)" font-size="11.5" font-weight="600" data-i18n="gx2">2026.5 한 달</text>
+        </svg>
+        <p class="src"><span data-i18n="s1src">자료: 건강보험심사평가원 DUR 자료(한지아 의원실 분석) ·</span> <a href="https://www.insight.co.kr/news/565230" target="_blank" rel="noopener" data-i18n="s1srcA">인사이트 2026.7.29 보도</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene scene-2" style="--bg:url('img/bg2.jpg')">
+    <div class="wrap">
+      <div class="scene-head">
+        <span class="step-no">02</span>
+        <h2 data-i18n="s2h">살은 빠지는데,<br>기사 제목은 점점 무거워집니다</h2>
+        <p class="desc" data-i18n="s2p">시력 이상, 근육 손실, 오남용. 하나씩 짚어 볼게요.</p>
+      </div>
+      <div class="clips">
+        <a class="clip l" href="https://imnews.imbc.com/replay/2026/nwdesk/article/6857685_37004.html" target="_blank" rel="noopener">
+          <span class="clip-side">
+            <span class="clip-no">01</span>
+            <span class="kw" data-i18n="k1">시력 이상</span>
+            <span class="kw-sub" data-i18n="ks1">맞고 나서 눈이 침침하다면</span>
+          </span>
+          <span class="paper">
+            <span class="meta"><b data-i18n="n1o">MBC 뉴스</b><span>2026.10.13</span></span>
+            <span class="ph"><img src="img/news1.jpg" alt="" loading="lazy" onerror="this.parentNode.remove()"><span class="cap" data-i18n="cap">재현 사진</span></span>
+            <span class="hl" data-i18n="n1h">"위고비 맞고 시력 손상"…식약처, 이상 증상으로 첫 공식 인정</span>
+            <span class="fact" data-i18n="n1f">국내 위고비·마운자로 처방 후 시신경 장애 진료 104명. 약과의 인과관계는 아직 확인되지 않았습니다.</span>
+            <span class="go" data-i18n="go">기사 원문 보기 ↗</span>
+          </span>
+        </a>
+        <a class="clip r" href="https://www.hankyung.com/article/2025041409577" target="_blank" rel="noopener">
+          <span class="clip-side">
+            <span class="clip-no">02</span>
+            <span class="kw" data-i18n="k2">근육 손실</span>
+            <span class="kw-sub" data-i18n="ks2">빠진 살이 근육이라면</span>
+          </span>
+          <span class="paper">
+            <span class="meta"><b data-i18n="n2o">한국경제</b><span>2025.04.15</span></span>
+            <span class="ph"><img src="img/news2.jpg" alt="" loading="lazy" onerror="this.parentNode.remove()"><span class="cap" data-i18n="cap">재현 사진</span></span>
+            <span class="hl" data-i18n="n2h">'2주에 5kg 감량…알고보니 근육 손실?' 위고비 부작용</span>
+            <span class="fact" data-i18n="n2f">임상 연구에서 감량 체중의 약 40%가 근육이었다는 보고. 단백질과 근력운동을 함께 챙기라는 조언.</span>
+            <span class="go" data-i18n="go">기사 원문 보기 ↗</span>
+          </span>
+        </a>
+        <a class="clip l" href="https://www.newspost.kr/news/articleView.html?idxno=226379" target="_blank" rel="noopener">
+          <span class="clip-side">
+            <span class="clip-no">03</span>
+            <span class="kw" data-i18n="k3">오남용</span>
+            <span class="kw-sub" data-i18n="ks3">정상 체중에도 맞고 있다면</span>
+          </span>
+          <span class="paper">
+            <span class="meta"><b data-i18n="n3o">뉴스포스트</b><span>2026.10.19</span></span>
+            <span class="ph"><img src="img/news3.jpg" alt="" loading="lazy" onerror="this.parentNode.remove()"><span class="cap" data-i18n="cap">재현 사진</span></span>
+            <span class="hl" data-i18n="n3h">[비만치료제의 역풍] 49kg도 위고비·마운자로…젊은층 오남용 심각</span>
+            <span class="fact" data-i18n="n3f">체중 49kg에도 처방받는 사례. 비급여라 처방 관리에 빈틈이 있다는 지적.</span>
+            <span class="go" data-i18n="go">기사 원문 보기 ↗</span>
+          </span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene scene-3" style="--bg:url('img/bg3.jpg')">
+    <div class="wrap scene-end">
+      <span class="step-no">03</span>
+      <h2 data-i18n="s3h">약은 살을 빼 주지만,<br>건강까지 챙겨 주진 않아요</h2>
+      <p class="desc" data-i18n="s3p">덜 먹는 만큼 더 잘 먹어야 하고, 작은 증상도 그냥 넘기면 안 됩니다. 그 빈칸을 핏로그가 채웁니다.</p>
+      <a class="btn" href="#problem" data-i18n="s3btn">핏로그가 챙기는 것 보기</a>
+    </div>
+  </section>
+
+  <!-- 3. Problem -->
+  <section class="gray" id="problem">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="kicker" data-i18n="pk">GLP-1 치료를 시작하면</p>
+        <h2 data-i18n="ph">그래서 많이들<br>이 세 가지에서 막혀요</h2>
+        <p data-i18n="pp">GLP-1 치료제를 시작한 분들이 공통으로 겪는 세&nbsp;가지&nbsp;고민</p>
+      </div>
+      <div class="grid3">
+        <div class="pcard">
+          <div class="img"><img src="img/p1.jpg" alt="" loading="lazy"></div>
+          <div class="body">
+            <div class="num">01</div>
+            <h3 data-i18n="p1h">식욕이 없는데 뭘 먹죠?</h3>
+            <p data-i18n="p1p">먹는 양이 확 줄면서 단백질·영양이 부족해지기 쉽습니다. 적게 먹어도 무엇을 먼저 먹어야 하는지가 중요해요.</p>
+          </div>
+        </div>
+        <div class="pcard">
+          <div class="img"><img src="img/p2.jpg" alt="" loading="lazy"></div>
+          <div class="body">
+            <div class="num">02</div>
+            <h3 data-i18n="p2h">이 증상, 정상인가요?</h3>
+            <p data-i18n="p2p">메스꺼움, 변비, 더부룩함. 흔한 증상인지 병원에 물어봐야 하는지 혼자 판단하기 어렵습니다.</p>
+          </div>
+        </div>
+        <div class="pcard">
+          <div class="img"><img src="img/p3.jpg" alt="" loading="lazy"></div>
+          <div class="body">
+            <div class="num">03</div>
+            <h3 data-i18n="p3h">근육까지 빠지면 어쩌죠?</h3>
+            <p data-i18n="p3p">체중계 숫자만 보면 놓치는 부분입니다. 단백질과 근력운동을 같이 챙겨야 요요 없이 유지할 수 있어요.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Features -->
+  <section id="features">
+    <div class="wrap">
+      <div class="sec-head center">
+        <p class="kicker" data-i18n="fk">핏로그의 4가지 기능</p>
+        <h2 data-i18n="fh">핏로그가 대신 챙겨드릴게요</h2>
+        <p data-i18n="fp">기록은 간단하게, 가이드는 내 데이터에 맞게</p>
+      </div>
+
+      <div class="feat">
+        <div class="fig">
+          <img src="img/f1.jpg" alt="" loading="lazy">
+          <div class="widget">
+            <div class="k" data-i18n="w1k">다음 투여</div>
+            <div class="v" data-i18n="w1v">목요일 오전 · 1.0mg 증량</div>
+            <div class="days"><span data-i18n="d1">월</span><span data-i18n="d2">화</span><span data-i18n="d3">수</span><span class="on" data-i18n="d4">목</span><span data-i18n="d5">금</span><span data-i18n="d6">토</span><span data-i18n="d7">일</span></div>
+          </div>
+        </div>
+        <div class="ftext">
+          <span class="label" data-i18n="f1l">위고비 일정</span>
+          <h3 data-i18n="f1h">투여일과 증량 단계를<br>잊지 않게</h3>
+          <p data-i18n="f1p">주 1회 투여일과 증량 일정을 알려주고, 위고비를 맞은 지 며칠째인지에 맞춰 그날의 관리 포인트를 보여줍니다.</p>
+          <ul>
+            <li data-i18n="f1a">투여일 전날·당일 알림</li>
+            <li data-i18n="f1b">용량 단계별 기록</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="feat rev">
+        <div class="fig">
+          <img src="img/f2.jpg" alt="" loading="lazy">
+          <div class="widget">
+            <div class="k" data-i18n="w2k">오늘 단백질</div>
+            <div class="v" data-i18n="w2v">42g / 목표 80g</div>
+            <div class="bar"><i style="width:52%"></i></div>
+            <div class="wbars"><i class="ok" style="height:92%"></i><i class="ok" style="height:100%"></i><i style="height:64%"></i><i class="ok" style="height:96%"></i><i class="ok" style="height:100%"></i><i style="height:58%"></i><i class="today" style="height:52%"></i></div>
+            <div class="wdays"><span data-i18n="d1">월</span><span data-i18n="d2">화</span><span data-i18n="d3">수</span><span data-i18n="d4">목</span><span data-i18n="d5">금</span><span data-i18n="d6">토</span><span data-i18n="d7">일</span></div>
+            <span class="tag" data-i18n="w2t">추천: 그릭요거트 150g · 단백질 15g</span>
+          </div>
+        </div>
+        <div class="ftext">
+          <span class="label" data-i18n="f2l">단백질 · 수분</span>
+          <h3 data-i18n="f2h">적게 먹어도<br>채워지게</h3>
+          <p data-i18n="f2p">체중 기준 단백질·수분 목표를 잡고, 부족한 만큼 소량으로 먹기 쉬운 음식을 추천합니다.</p>
+          <ul>
+            <li data-i18n="f2a">체중 기준 단백질·수분 목표</li>
+            <li data-i18n="f2b">소량으로 먹기 쉬운 음식 추천</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="feat">
+        <div class="fig">
+          <img src="img/f3.jpg" alt="" loading="lazy">
+          <div class="widget">
+            <div class="k" data-i18n="w3k">오늘 기록한 증상</div>
+            <div class="v" data-i18n="w3v">메스꺼움 · 약함</div>
+            <div class="symgrid"><i class="l3"></i><i class="l2"></i><i class="l2"></i><i class="l1"></i><i class="l1"></i><i></i><i class="l1"></i></div>
+            <div class="wdays"><span data-i18n="sd1">투여일</span><span>+1</span><span>+2</span><span>+3</span><span>+4</span><span>+5</span><span>+6</span></div>
+            <span class="tag w" data-i18n="w3t">투여 직후 심하고 점점 줄어드는 흔한 패턴</span>
+          </div>
+        </div>
+        <div class="ftext">
+          <span class="label" data-i18n="f3l">부작용 기록</span>
+          <h3 data-i18n="f3h">흔한 증상인지,<br>물어봐야 할 신호인지</h3>
+          <p data-i18n="f3p">메스꺼움·변비 등 증상을 탭 한 번으로 기록하면 흔한 증상인지, 의료진 상담이 필요한 신호인지 안내합니다.</p>
+          <ul>
+            <li data-i18n="f3a">탭 한 번 증상 기록</li>
+            <li data-i18n="f3b">상담이 필요한 신호 안내</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="feat rev">
+        <div class="fig">
+          <img src="img/f4.jpg" alt="" loading="lazy">
+          <div class="widget">
+            <div class="k" data-i18n="w4k">이번 주 리포트</div>
+            <div class="v" data-i18n="w4v">체중 −0.8kg · 단백질 달성 5/7일</div>
+            <svg class="chart" viewBox="0 0 240 72" preserveAspectRatio="none"><path d="M0 70 L0 14 L40 18 L80 22 L120 31 L160 36 L200 44 L240 50 L240 70 Z" fill="#e3f4ee"/><path d="M0 14 L40 18 L80 22 L120 31 L160 36 L200 44 L240 50" fill="none" stroke="#0f8a6c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><line x1="0" y1="70" x2="240" y2="70" stroke="#e5e8eb" vector-effect="non-scaling-stroke"/></svg>
+            <div class="wdays"><span data-i18n="wk1">1주</span><span data-i18n="wk2">2주</span><span data-i18n="wk3">3주</span><span data-i18n="wk4">4주</span></div>
+            <span class="tag" data-i18n="w4t">진료 때 보여주기</span>
+          </div>
+        </div>
+        <div class="ftext">
+          <span class="label" data-i18n="f4l">주간 리포트</span>
+          <h3 data-i18n="f4h">진료실에 들고 가는<br>한 장</h3>
+          <p data-i18n="f4p">체중·식사·증상 변화를 한 주 단위로 정리해, 다음 진료 때 의료진에게 그대로 보여줄 수 있습니다.</p>
+          <ul>
+            <li data-i18n="f4a">체중·식사·증상 한 장 요약</li>
+            <li data-i18n="f4b">화면 그대로 보여주기</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Compare -->
+  <section class="gray" id="compare">
+    <div class="wrap">
+      <div class="sec-head center">
+        <p class="kicker" data-i18n="ck">비교</p>
+        <h2 data-i18n="ch">일반 다이어트 앱과<br>무엇이 다른가요?</h2>
+      </div>
+      <div class="cmp-wrap">
+        <table class="cmp">
+          <thead><tr><th data-i18n="c0a">항목</th><th data-i18n="c0b">일반 다이어트 앱</th><th data-i18n="c0c">핏로그</th></tr></thead>
+          <tbody>
+            <tr><td data-i18n="c1a">목표</td><td data-i18n="c1b">칼로리 줄이기</td><td data-i18n="c1c">적게 먹어도 영양 채우기</td></tr>
+            <tr><td data-i18n="c2a">위고비 일정</td><td data-i18n="none">없음</td><td data-i18n="c2c">투여일·용량 단계 관리</td></tr>
+            <tr><td data-i18n="c3a">부작용</td><td data-i18n="none">없음</td><td data-i18n="c3c">증상 기록 + 대처 가이드</td></tr>
+            <tr><td data-i18n="c4a">근손실</td><td data-i18n="c4b">체중만 표시</td><td data-i18n="c4c">단백질·근력운동 함께 관리</td></tr>
+            <tr><td data-i18n="c5a">진료 연계</td><td data-i18n="none">없음</td><td data-i18n="c5c">주간 리포트 공유</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Voice -->
+  <section>
+    <div class="wrap voice">
+      <div class="fig"><img src="img/v.jpg" alt="" loading="lazy"></div>
+      <div>
+        <blockquote data-i18n="quote">체중 기록보다, 주사 맞은 뒤 무엇을 먹어야 하는지, 단백질을 충분히 먹고 있는지, 지금 겪는 부작용이 흔한 증상인지 한 번에 확인할 수 있으면 좋겠어요.</blockquote>
+        <p class="cite" data-i18n="cite">위고비 사용 경험자 인터뷰 중</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Signup -->
+  <section class="gray" id="signup">
+    <div class="wrap signup">
+      <div class="sec-head">
+        <p class="kicker" data-i18n="sk">출시 알림</p>
+        <h2 data-i18n="sh">핏로그가 열리면<br>가장 먼저 알려드릴게요</h2>
+        <ul class="perks">
+          <li><span class="n">1</span><div><b data-i18n="k1b">베타 먼저 써보기</b><span data-i18n="k1s">신청하신 분께 베타 버전을 먼저 열어드려요.</span></div></li>
+          <li><span class="n">2</span><div><b data-i18n="k2b">원하는 기능 반영</b><span data-i18n="k2s">남겨주신 의견으로 기능 우선순위를 정합니다.</span></div></li>
+        </ul>
+      </div>
+      <div class="form-box">
+        <h3 data-i18n="formH">출시 알림 받기</h3>
+        <p class="sub" data-i18n="formSub">이메일을 남겨주시면 서비스가 출시될 때 가장 먼저 알려드릴게요.</p>
+        <label for="submit-email" data-i18n="lblEmail">이메일</label>
+        <input id="submit-email" type="email" placeholder="알림을 받으실 이메일" data-i18n-ph="phEmail" autocomplete="email">
+        <label for="submit-advice" data-i18n="lblAdvice">이런 기능이 꼭 있었으면 좋겠어요 (선택)</label>
+        <textarea id="submit-advice" placeholder="예: 메스꺼울 때 먹기 좋은 음식 목록, 병원 갈 때 보여줄 기록 등" data-i18n-ph="phAdvice"></textarea>
+        <button class="btn" id="submit" data-i18n="submit">지금 신청하기</button>
+        <p class="privacy" data-i18n="privacy">이메일은 출시 알림 용도로만 사용하며, 알림 발송 후 파기합니다.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<a class="btn m-cta" href="app.html" data-app data-i18n="navCta">바로 써 보기</a>
+
+<footer>
+  <div class="wrap">
+    <p data-i18n="foot1">핏로그는 생활관리 보조 도구이며, 의학적 진단이나 처방을 대신하지 않습니다. 치료와 관련된 결정은 반드시 의료진과 상담하세요.</p>
+    <p data-i18n="foot2">© 2026 핏로그</p>
+    <p data-i18n="foot4">위고비·마운자로 등 제품명은 설명 목적으로만 쓰였으며, 핏로그는 해당 제약사와 관련이 없습니다.</p>
+    <p><span data-i18n="foot3">사진</span>: <a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a> · <span data-i18n="foot5">마운자로 펜</span> <a href="https://commons.wikimedia.org/wiki/File:Lilly_mounjaro_KwikPen_Tirzepatid_5_mg_per_dose_rate-9441.jpg" target="_blank" rel="noopener">Raimond Spekking</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> (Wikimedia Commons)</p>
+  </div>
+</footer>
+
+<div class="modal" id="popup" role="dialog" aria-modal="true">
+  <div class="box">
+    <div class="check"><svg viewBox="0 0 24 24" fill="none" stroke="#0f8a6c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <h3 data-i18n="popH">신청 완료!</h3>
+    <p data-i18n="popP">출시되면 가장 먼저 알려드릴게요.<br>소중한 의견도 꼼꼼히 반영하겠습니다.</p>
+    <button class="btn" id="popup-close" data-i18n="popBtn">확인</button>
+  </div>
+</div>
+
+<script>
+  /* 스크롤하면 기사 카드가 한 건씩 등장 */
+  document.documentElement.classList.add("js");
+  document.addEventListener("DOMContentLoaded", function () {
+    var kws = document.querySelectorAll(".clip .kw");
+    function syncKw(k) { k.setAttribute("data-text", k.textContent); }
+    kws.forEach(function (k) { syncKw(k); new MutationObserver(function () { syncKw(k); }).observe(k, { childList: true, characterData: true, subtree: true }); });
+    var rvSel = ".sec-head, .scene-head, .scene-in > div:first-child, .pens figure, .glass, .stat-row > div, .pcard, .feat .fig, .ftext, .cmp-wrap, .voice .fig, blockquote, .perks li, .form-box, .scene-end";
+    var rvs = document.querySelectorAll(rvSel);
+    rvs.forEach(function (el) {
+      el.classList.add("rv");
+      var sib = Array.prototype.indexOf.call(el.parentNode.children, el);
+      if (/pcard|stat-row|perks|pens/.test(el.className + " " + el.parentNode.className)) el.style.setProperty("--d", (sib * 0.12) + "s");
+    });
+    var clips = document.querySelectorAll(".clip, .rv");
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+      }, { threshold: 0.25 });
+      clips.forEach(function (c) { io.observe(c); });
+    } else {
+      clips.forEach(function (c) { c.classList.add("in"); });
+    }
+    /* 모바일 하단 신청 버튼: 히어로를 지나면 보이고, 신청 폼이 보이면 숨김 */
+    var cta = document.querySelector(".m-cta"), signup = document.getElementById("signup");
+    function upd() {
+      var formSeen = signup.getBoundingClientRect().top < window.innerHeight - 40;
+      cta.classList.toggle("show", window.scrollY > 520 && !formSeen);
+    }
+    window.addEventListener("scroll", upd, { passive: true });
+    window.addEventListener("resize", upd);
+    upd();
+  });
+
+  /* 언어 전환 (KO 기본, EN은 버튼으로만) — 한국어 문구는 HTML 원문에서 읽어 옴 */
+  var EN = {
+    brand: "Fitlog", nav1: "Challenges", nav2: "Features", nav3: "Compare", navCta: "Try it now",
+    eyebrow: "For Wegovy, Mounjaro & other GLP-1 users",
+    h1: "After your Wegovy shot,<br><em>what should you eat</em> today?",
+    lead: "From shot day to your next visit,<br>food, symptoms and weight on one screen.",
+    cta: "Check protein from a meal photo", cta2: "See features",
+    chip1: "Wegovy schedule", chip2: "Protein · Water", chip3: "Side-effect guide", chip4: "Weekly report",
+    altHero: "A bowl with eggs, avocado and vegetables",
+    m_title: "Today", m_day: "Wegovy day 3 · 0.5mg", m_protein: "Protein", m_proteinV: "42g / goal 80g",
+    m_water: "Water", m_weight: "Weight · 4 wks", m_weeks: "4 weeks in", m_sym: "Logged symptom", m_symV: "Nausea · mild",
+    m_symP: "Common early on. Eat small portions.",
+    m_next: "Next meal idea", m_nextV: "Greek yogurt + boiled egg",
+    f_t: "38g of protein to go", f_s: "Try soft protein like tofu or eggs, a little at a time",
+    gx1: "Aug 2025 (1st month)", gx2: "May 2026", pen1: "Semaglutide pen (Wegovy's ingredient)", pen2: "Mounjaro KwikPen (tirzepatide)",
+    ks1: "If your vision blurs after a shot", ks2: "If the weight you lost was muscle", ks3: "If you're on it at a normal weight",
+    foot4: "Product names like Wegovy and Mounjaro are used for description only. Fitlog is not affiliated with their makers.", foot5: "Mounjaro pen",
+    cap: "Recreated image", k1: "Vision problems", k2: "Muscle loss", k3: "Misuse", go: "Read the article (Korean) ↗",
+    n1f: "104 people in Korea treated for optic nerve problems after Wegovy or Mounjaro. A causal link to the drug hasn't been confirmed.",
+    n2f: "Clinical studies reported about 40% of the weight lost was muscle. Experts advise pairing protein with strength training.",
+    n3f: "Prescriptions even at 49kg. Because it's not covered by insurance, oversight has gaps.",
+    m_week: "Protein goal this week", sd1: "Dose", wk1: "Wk 1", wk2: "Wk 2", wk3: "Wk 3", wk4: "Wk 4",
+    s1h: "Wegovy and Mounjaro,<br>a lot of people are on them now", s1p: "In Korea, Mounjaro passed 1.5 million prescriptions within 10 months of launch, and more than half went to people in their 20s and 30s. Weight-loss shots are now everyday talk.",
+    s1unit: "M", s1lbl: "Mounjaro prescriptions in Korea<br><span style=\"font-weight:600;color:var(--mute);font-size:14px\">Aug 2025 launch – May 2026</span>", s1a: "Share in their 20s–30s", s1bV: "14.7×", s1b: "Monthly, vs. first month",
+    s1src: "Source: HIRA DUR data (analysis by Rep. Han Ji-a's office) ·", s1srcA: "Insight, Jul 29 2026 (Korean)",
+    s2h: "The weight comes off,<br>but the headlines keep getting heavier", s2p: "Vision problems, muscle loss, misuse. Let's go through them one by one.",
+    n1o: "MBC News", n1h: "\"Vision damage after Wegovy\": Korea's drug safety ministry officially lists it as an adverse event for the first time", n1g: "Direct causation not confirmed · Read article (Korean) ↗",
+    n2o: "Korea Economic Daily", n2h: "\"5kg in two weeks, but was it muscle?\" Wegovy side effects", n2g: "A large share of the weight lost was muscle · Read article (Korean) ↗",
+    n3o: "Newspost", n3h: "[Backlash of weight-loss drugs] Wegovy and Mounjaro even at 49kg: serious misuse among young people", n3g: "Gaps in prescription oversight · Read article (Korean) ↗",
+    s3h: "The drug takes the weight off.<br>It doesn't look after the rest.", s3p: "Eating less means eating smarter, and small symptoms shouldn't slide. Fitlog fills that gap.", s3btn: "What Fitlog tracks",
+    pk: "When you start GLP-1 treatment", ph: "So most people<br>get stuck on these three",
+    pp: "Three things almost every new GLP-1 user runs into",
+    p1h: "No appetite. So what do I eat?", p1p: "When you eat far less, protein and nutrients run low fast. What you eat first matters more than how much.",
+    p2h: "Is this symptom normal?", p2p: "Nausea, constipation, bloating. It's hard to tell on your own what's common and what needs a doctor.",
+    p3h: "What if I lose muscle too?", p3p: "The scale won't show it. Protein and strength training together help you keep the weight off.",
+    fk: "4 things Fitlog does", fh: "Let Fitlog keep track for you", fp: "Simple logging, guidance fitted to your data",
+    w1k: "Next dose", w1v: "Thursday AM · up to 1.0mg", d1: "M", d2: "T", d3: "W", d4: "T", d5: "F", d6: "S", d7: "S",
+    f1l: "Wegovy schedule", f1h: "Never miss a dose<br>or a step-up", f1p: "Reminds you of your weekly dose and titration schedule, and shows what to focus on based on how many days it's been since your Wegovy shot.",
+    f1a: "Reminders the day before and day of", f1b: "Log each dose level",
+    w2k: "Protein today", w2v: "42g / goal 80g", w2t: "Try: 150g Greek yogurt · 15g protein",
+    f2l: "Protein · Water", f2h: "Eat less,<br>still get enough", f2p: "Sets protein and water goals from your weight, then suggests easy small-portion foods to close the gap.",
+    f2a: "Protein & water goals from your weight", f2b: "Easy small-portion food ideas",
+    w3k: "Logged today", w3v: "Nausea · mild", w3t: "Worst right after the dose, then fades: a common pattern",
+    f3l: "Side-effect log", f3h: "Common symptom,<br>or a sign to call?", f3p: "Log nausea, constipation and more in one tap. Fitlog tells you whether it's commonly reported or a sign to talk to your care team.",
+    f3a: "One-tap symptom logging", f3b: "Flags signs worth asking about",
+    w4k: "This week", w4v: "Weight −0.8kg · protein goal 5/7 days", w4t: "Show at your visit",
+    f4l: "Weekly report", f4h: "One page<br>for your doctor", f4p: "Sums up weight, meals and symptoms week by week, ready to show your care team at your next visit.",
+    f4a: "Weight, meals, symptoms on one page", f4b: "Show it right from your phone",
+    ck: "Compare", ch: "How is it different<br>from a diet app?",
+    c0a: "", c0b: "Typical diet app", c0c: "Fitlog",
+    c1a: "Goal", c1b: "Cut calories", c1c: "Get enough nutrition while eating less",
+    c2a: "Wegovy schedule", c2c: "Dose days & titration steps",
+    c3a: "Side effects", c3c: "Symptom log + what to do",
+    c4a: "Muscle loss", c4b: "Weight only", c4c: "Protein & strength training together",
+    c5a: "Doctor visits", c5c: "Shareable weekly report", none: "None",
+    quote: "More than tracking my weight, I want to see in one place what to eat after my shot, whether I'm getting enough protein, and whether my side effects are normal.",
+    cite: "From an interview with a Wegovy user",
+    sk: "Launch alert", sh: "Be the first to know<br>when Fitlog opens",
+    k1b: "Try the beta first", k1s: "Sign up and get early access to the beta.",
+    k2b: "Shape the features", k2s: "Your feedback decides what we build first.",
+    formH: "Get notified at launch", formSub: "Leave your email and we'll let you know the moment we launch.",
+    lblEmail: "Email", phEmail: "Your email address",
+    lblAdvice: "A feature I'd really want (optional)", phAdvice: "e.g. foods that are easy on nausea, a log to show my doctor",
+    submit: "Sign me up", sending: "Sending…",
+    privacy: "We only use your email for the launch alert and delete it after sending.",
+    foot1: "Fitlog is a self-care tool and does not replace medical diagnosis or treatment. Always talk to your care team about treatment decisions.",
+    foot2: "© 2026 Fitlog",
+    foot3: "Photos",
+    popH: "You're on the list!", popP: "We'll tell you first when we launch.<br>Thanks for sharing your ideas.", popBtn: "OK",
+    errEmail: "That email doesn't look right, so we can't send you an alert.",
+    errSend: "Something went wrong. Please try again in a moment.",
+    title: "Fitlog · After your Wegovy shot, what should you eat today?"
+  };
+  var KO = { sending: "보내는 중…", errEmail: "이메일이 유효하지 않아 알림을 드릴 수가 없습니다.",
+             errSend: "전송에 실패했어요. 잠시 후 다시 시도해 주세요.", title: document.title };
+  document.querySelectorAll("[data-i18n]").forEach(function (el) {
+    var k = el.getAttribute("data-i18n");
+    if (!(k in KO)) KO[k] = el.innerHTML;
+  });
+  document.querySelectorAll("[data-i18n-ph]").forEach(function (el) { KO[el.getAttribute("data-i18n-ph")] = el.placeholder; });
+  document.querySelectorAll("[data-i18n-alt]").forEach(function (el) { KO[el.getAttribute("data-i18n-alt")] = el.alt; });
+
+  var lang = "ko";
+  function T(k) { return (lang === "en" ? EN : KO)[k]; }
+  function setLang(l) {
+    lang = l === "en" ? "en" : "ko";
+    document.documentElement.lang = lang;
+    document.title = T("title");
+    document.querySelectorAll("[data-i18n]").forEach(function (el) { el.innerHTML = T(el.getAttribute("data-i18n")); });
+    document.querySelectorAll("[data-i18n-ph]").forEach(function (el) { el.placeholder = T(el.getAttribute("data-i18n-ph")); });
+    document.querySelectorAll("[data-i18n-alt]").forEach(function (el) { el.alt = T(el.getAttribute("data-i18n-alt")); });
+    document.querySelectorAll(".lang button").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-lang") === lang); });
+    try { localStorage.setItem("fitlog_lang", lang); } catch (e) {}
+  }
+  document.querySelectorAll(".lang button").forEach(function (b) {
+    b.addEventListener("click", function () { setLang(b.getAttribute("data-lang")); });
+  });
+  (function () {
+    var q = new URLSearchParams(location.search).get("lang"), saved = null;
+    try { saved = localStorage.getItem("fitlog_lang"); } catch (e) {}
+    if (q === "en" || (!q && saved === "en")) setLang("en");
+  })();
+
+  /* Apps Script 웹앱 배포 URL (…/exec) — 배포 후 여기만 바꾸면 됨 */
+  var addrScript = 'https://script.google.com/macros/s/AKfycbyagC6Zj5O_TPyL3Hih8TIsCsWd0ViqqtkGKlrLx5nYhX0gFaT_hE7Ip6GN7K0QYisF/exec';
+
+  // 쿠키에서 값을 가져오는 함수
+  function getCookieValue(name) {
+    const value = "; " + document.cookie;
+    const parts = value.split("; " + name + "=");
+    if (parts.length === 2) {
+      return parts.pop().split(";").shift();
+    }
+  }
+
+  // 쿠키에 값을 저장하는 함수
+  function setCookieValue(name, value, days) {
+    let expires = "";
+    if (days) {
+      const date = new Date();
+      date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
+      expires = "; expires=" + date.toUTCString();
+    }
+    document.cookie = name + "=" + (value || "") + expires + "; path=/";
+  }
+
+  function getUVfromCookie() {
+    // 6자리 임의의 문자열 생성
+    const hash = Math.random().toString(36).substring(2, 8).toUpperCase();
+    const existingHash = getCookieValue("user");
+    if (!existingHash) {
+      setCookieValue("user", hash, 180); // 쿠키 만료일은 6개월
+      return hash;
+    } else {
+      return existingHash;
+    }
+  }
+
+  // 0 채우기. eg: 01, 02, .. 09, 10, ..
+  function padValue(value) {
+    return (value < 10) ? "0" + value : value;
+  }
+
+  function getTimeStamp() {
+    const date = new Date();
+    return date.getFullYear() + "-" + padValue(date.getMonth() + 1) + "-" + padValue(date.getDate()) + " " +
+           padValue(date.getHours()) + ":" + padValue(date.getMinutes()) + ":" + padValue(date.getSeconds());
+  }
+
+  // 코어 화면(app.html)으로 가는 버튼에 채널(utm)을 그대로 넘김
+  document.querySelectorAll("a[data-app]").forEach(function (a) { a.href = "app.html" + location.search; });
+
+  // 홍보 채널 구분: 배포 링크 뒤에 ?utm=채널명 을 붙여서 올림
+  var utm = new URLSearchParams(location.search).get("utm") || "direct";
+
+  var mobile = 'desktop';
+  if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)) {
+    mobile = 'mobile';
+  }
+
+  // IP는 실패해도 방문 기록은 남도록 1.5초 제한
+  function getIP() {
+    return Promise.race([
+      fetch("https://api.ipify.org?format=json").then(r => r.json()).then(j => j.ip),
+      new Promise(resolve => setTimeout(() => resolve("unknown"), 1500))
+    ]).catch(() => "unknown");
+  }
+
+  function send(table, obj) {
+    // 조언에 &, # 등이 들어가도 깨지지 않도록 인코딩
+    return axios.get(addrScript + '?action=insert&table=' + table + '&data=' + encodeURIComponent(JSON.stringify(obj)));
+  }
+
+  function validateEmail(email) {
+    var re = /^([\w-]+(?:\.[\w-]+)*)@((?:[\w-]+\.)*\w[\w-]{0,66})\.([a-z]{2,6}(?:\.[a-z]{2})?)$/i;
+    return re.test(email);
+  }
+
+  $(document).ready(function () {
+    // 방문 기록 (visitors). 로컬에서 열 때는 시트에 남기지 않음
+    var LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.protocol === "file:";
+    if (!LOCAL) getIP().then(function (ip) {
+      /* data를 만들 땐 모든 field가 들어 있어야 함 */
+      send('visitors', {
+        "id": getUVfromCookie(),
+        "landingUrl": window.location.href,
+        "ip": ip,
+        "referer": document.referrer,
+        "time_stamp": getTimeStamp(),
+        "utm": utm,
+        "device": mobile
+      }).catch(function (error) { console.log('visitors 기록 실패', error); });
+    });
+
+    // 이메일 제출 (tab_final)
+    $("#submit").on("click", function () {
+      const email = $("#submit-email").val().trim();
+      const advice = $("#submit-advice").val().trim();
+
+      if (email == '' || !validateEmail(email)) {
+        alert(T("errEmail"));
+        return;
+      }
+
+      const $btn = $(this).prop("disabled", true).text(T("sending"));
+      send('tab_final', {
+        "id": getUVfromCookie(),
+        "email": email,
+        "advice": advice
+      }).then(function () {
+        $('#submit-email').val('');
+        $('#submit-advice').val('');
+        $('#popup').addClass('show');
+      }).catch(function (error) {
+        console.log(error);
+        alert(T("errSend"));
+      }).finally(function () {
+        $btn.prop("disabled", false).text(T("submit"));
+      });
+    });
+
+    $("#popup-close, #popup").on("click", function (e) {
+      if (e.target === this) $('#popup').removeClass('show');
+    });
+  });
+</script>
+</body>
+</html>

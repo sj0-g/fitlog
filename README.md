@@ -1,0 +1,235 @@
+# 핏로그 (Fitlog)
+
+위고비·마운자로 등 GLP-1 비만치료제 사용자를 위한 식사 기록 웹앱입니다.
+식사 사진 한 장으로 단백질을 계산하고, 오늘 남은 양과 투여 경과일·증상에 맞는 다음 끼니를 추천합니다.
+
+| 구분 | 주소 |
+| --- | --- |
+| 서비스 (코어 화면) | https://fitlog-glp.netlify.app/app.html |
+| 시연 모드 (백엔드 없이 예시 결과) | https://fitlog-glp.netlify.app/app.html?mock=1 |
+| 소개 페이지 (중간발표 랜딩) | https://fitlog-glp.netlify.app |
+| DB (Google Sheets, 공개 보기) | https://docs.google.com/spreadsheets/d/1YjCLmnRgs16C_qox25-zEn2T3OvqeFzBq4FprLyjTNg/edit?usp=sharing |
+
+> 핏로그는 진단, 처방, 용량 조언을 하지 않습니다. 사진은 분석에만 쓰고 저장하지 않습니다.
+
+---
+
+## 1. 문제와 코어 기능
+
+**문제.** GLP-1 치료제 사용자는 식욕이 줄어 단백질이 부족해지기 쉽고, 메스꺼움·변비 같은 소화기 증상을 겪습니다. 치료 초기 사용자는 주사 뒤 무엇을 얼마나 먹어야 하는지, 지금 증상이 흔한 것인지 스스로 판단하기 어렵습니다. 기존 다이어트 앱은 칼로리 상한을 관리하지만, 약물 사용자에게 필요한 것은 단백질 하한을 채우는 관리입니다.
+
+**코어 기능.** 식사 사진 → 음식·담긴 양·먹은 비율 인식 → 식약처 영양성분 데이터로 단백질 계산 → 남은 단백질과 증상·투여 경과일에 맞는 다음 끼니 3가지 추천.
+
+중간발표 MVT에서 방문자 29명 중 1명(3.4%)만 이메일을 남겼고, 방문 즉시 얻는 가치 없이 신청만 요구한 점을 원인으로 보았습니다. 그래서 가입 없이 사진 한 장으로 바로 결과를 주는 기능을 코어로 골랐습니다.
+
+| 단계 | 하는 일 | 어디서 |
+| --- | --- | --- |
+| 1 | 체중·마지막 투여일·약·용량 입력 → 하루 단백질 목표(체중 1kg당 1.2g, 수정 가능) | 화면 |
+| 2 | 사진을 1024px JPEG로 줄여 전송 | 화면 (Canvas) |
+| 3 | Gemini가 음식 이름(정해진 100개 목록 중 하나), 담긴 양(g), 먹은 비율만 JSON으로 반환 | Apps Script → Gemini |
+| 4 | 단백질 = 100g당 단백질(식약처 데이터) × 담긴 양 × 먹은 비율. AI는 영양값을 만들지 않음 | Apps Script, 화면 |
+| 5 | 틀린 음식·양은 사용자가 고침 (Fuse.js 유사도 검색) | 화면 |
+| 6 | 증상 선택 → 규칙으로 후보를 거르고 3가지 추천, 위험 증상이면 추천 대신 상담 안내 | 화면 (`rules.js`) |
+| 7 | 방문·분석·기록·추천·이메일을 시트에 기록 → XyZ 가설 검정 | Apps Script → Sheets |
+
+## 2. 구성
+
+```mermaid
+flowchart LR
+  U["휴대폰 브라우저"] -->|"app.html, foods.json"| N["Netlify 정적 호스팅 (site/)"]
+  U -->|"POST analyze: 축소한 사진"| A["Google Apps Script 웹 앱 (backend/Code.gs)"]
+  A -->|"이미지 + JSON Schema"| G["Gemini API (gemini-3.8-flash)"]
+  G -->|"음식 이름·양·먹은 비율"| A
+  A -->|"Foods.gs 값으로 계산한 단백질"| U
+  U -->|"POST insert: 기록"| A
+  A --> S[("Google Sheets: users · meals · symptoms · events · tab_final")]
+  D["식약처 식품영양성분 표준데이터"] -.->|"tools/build_foods.py"| F["site/data/foods.json · backend/Foods.gs"]
+```
+
+- **프론트:** HTML·CSS·JavaScript(빌드 없음), Netlify 배포. Fuse.js 7.0.0(음식 검색), Chart.js 4.4.1(최근 7일 그래프)
+- **백엔드:** Google Apps Script 웹 앱. `doGet`은 수업 코드 방식(read/insert/update/delete), `doPost`는 사진 분석·추천 문장·기록
+- **AI:** Gemini API 이미지 입력 + 구조화 출력(`responseSchema`, 음식 이름은 enum). 키는 Apps Script 스크립트 속성에만 저장
+- **데이터:** 식약처 「전국통합식품영양성분정보」 표준데이터(공공데이터포털)에서 음식 100개를 추림
+- **DB:** Google Sheets
+
+## 3. 폴더
+
+```
+site/                      Netlify에 올리는 폴더
+  index.html               소개 페이지 (중간발표 랜딩, '바로 써 보기' → app.html)
+  app.html                 코어 화면
+  css/app.css
+  js/config.js             Apps Script 웹 앱 주소 (여기만 바꾸면 됨)
+  js/rules.js              추천 규칙 (증상·위험 증상·투여 경과일)
+  js/app.js                화면 동작
+  data/foods.json          음식 100개 영양값 (build_foods.py가 생성)
+backend/
+  Code.gs                  Apps Script 본체
+  Foods.gs                 음식 목록 (build_foods.py가 생성)
+data/foods.csv             음식 목록 원본 표 (출처 코드 포함)
+analysis/
+  final_test.py            기말 XyZ 검정 (퍼널, Exact Binomial, 중간 대비 A/B)
+  xyz_test.py              중간발표 XyZ 검정
+tools/
+  fetch_mfds.py            공공데이터포털에서 식약처 데이터 받기
+  build_foods.py           음식 100개 고르기 → foods.csv / foods.json / Foods.gs
+  test_backend.js          Code.gs 점검 (Apps Script 없이 Node로, Gemini는 가짜 응답)
+  test_rules.js            추천 규칙 점검
+netlify.toml               publish = "site"
+```
+
+## 4. 바로 써 보기 (설치 없이)
+
+1. 휴대폰이나 PC에서 https://fitlog-glp.netlify.app/app.html 을 엽니다.
+2. 체중과 마지막 투여일을 넣고 **시작하기**를 누릅니다.
+3. **식사 사진 올리기**로 사진을 고르면 음식과 단백질이 나옵니다. 틀린 음식은 이름을 눌러 바꾸고, 양(g)과 먹은 비율을 고친 뒤 **기록하기**를 누릅니다.
+4. **다음 끼니 추천 받기** → 몸 상태를 고르면 남은 단백질을 채울 음식 3가지가 나옵니다. "심한 복통이 계속돼요" 같은 위험 증상을 고르면 추천 대신 상담 안내가 나옵니다.
+
+AI 키 없이 화면만 보려면 주소 끝에 `?mock=1`을 붙입니다. 사진 대신 예시 결과가 나오고, 시트에는 아무것도 기록하지 않습니다.
+
+## 5. 직접 실행하기
+
+### 5-1. 화면만 로컬에서 (시연 모드)
+
+```bash
+git clone https://github.com/2023148078/fitlog.git
+cd fitlog
+python -m http.server 8000 --directory site
+# 브라우저에서 http://localhost:8000/app.html?mock=1
+```
+
+VS Code Live Server로 `site/app.html`을 열어도 됩니다. `localhost`에서 열면 시트에 기록하지 않습니다.
+
+### 5-2. 백엔드까지 내 계정에 배포
+
+1. **시트 만들기:** Google Sheets에서 새 스프레드시트를 만듭니다.
+2. **Apps Script 붙이기:** 시트 메뉴 `확장 프로그램 → Apps Script`
+   - 기본 `Code.gs` 내용을 지우고 `backend/Code.gs`를 붙여 넣습니다.
+   - `+ → 스크립트`로 파일 `Foods`를 하나 더 만들고 `backend/Foods.gs`를 붙여 넣습니다.
+3. **Gemini 키 넣기:** https://aistudio.google.com/apikey 에서 키를 발급합니다. Apps Script `프로젝트 설정(톱니바퀴) → 스크립트 속성 → 속성 추가`에서 이름 `GEMINI_API_KEY`, 값에 키를 넣습니다.
+4. **탭 만들기:** 편집기 위쪽 함수 목록에서 `setupSheets`를 골라 실행합니다. 권한 요청을 승인하면 `visitors`, `tab_final`, `users`, `meals`, `symptoms`, `events`, `foods` 탭이 생기고 `foods`에 음식 100개가 채워집니다.
+5. **연결 확인 (선택):** `testGemini`를 실행하면 실행 로그에 Gemini 응답이 찍힙니다.
+6. **웹 앱 배포:** `배포 → 새 배포 → 유형: 웹 앱`, 실행 계정 **나**, 액세스 **모든 사용자** → 배포. 나온 `https://script.google.com/macros/s/…/exec` 주소를 복사합니다.
+7. **화면에 주소 넣기:** `site/js/config.js`의 `API_URL`을 이 주소로 바꿉니다.
+8. **확인:**
+   ```bash
+   curl -L "https://script.google.com/macros/s/<배포ID>/exec?action=ping"
+   # {"ok":true,"model":"gemini-3.8-flash","hasKey":true,"foods":100}
+   ```
+9. **프론트 배포:** 아래 둘 중 하나
+   - https://app.netlify.com/drop 에 `site` 폴더를 끌어다 놓기
+   - Netlify에서 이 GitHub 저장소를 연결 (`netlify.toml`에 publish 폴더가 `site`로 적혀 있어 빌드 설정이 필요 없음)
+
+> Apps Script 코드를 고친 뒤에는 `배포 → 배포 관리 → 편집(연필) → 버전: 새 버전 → 배포`를 해야 반영됩니다. 이렇게 하면 exec 주소가 바뀌지 않습니다.
+
+### 5-3. 테스트
+
+```bash
+node tools/test_backend.js   # Code.gs: 탭 생성, 분석 계산, 구조화 출력 실패 시 재시도, 키 없음, 횟수 제한, 기록
+node tools/test_rules.js     # 추천 규칙: 위험 증상 중단, 증상별 제외, 투여 직후, 중복 없음
+```
+
+## 6. 환경변수 (Apps Script 스크립트 속성)
+
+| 이름 | 필수 | 설명 |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | 예 | Google AI Studio에서 발급한 키. 브라우저에는 노출되지 않음 |
+| `GEMINI_MODEL` | 아니요 | 기본값 `gemini-3.8-flash` |
+| `SHEET_URL` | 아니요 | 비우면 Apps Script가 붙어 있는 시트를 씀 |
+
+남용을 막기 위해 분석은 사용자(쿠키 id)당 시간당 30회, 전체 하루 500회로 제한합니다(`Code.gs` 위쪽 상수).
+
+## 7. API
+
+모든 POST는 본문을 JSON 문자열로 보내고 `Content-Type: text/plain`을 씁니다(브라우저 CORS 사전 요청을 피하기 위함). 응답은 JSON입니다.
+
+**사진 분석** `{"action":"analyze","id":"쿠키id","image":"<base64 JPEG>","mime":"image/jpeg"}`
+
+```json
+{
+  "ok": true, "is_food": true, "protein_g": 25.1, "model": "gemini-3.8-flash", "ms": 4210,
+  "items": [
+    {"name": "고등어구이", "food_id": "f063", "label": "고등어 구이", "grams": 110, "eaten": 1,
+     "confidence": 0.8, "prot_100": 9.51, "protein": 10.5, "kcal": 156}
+  ]
+}
+```
+
+실패하면 `{"ok": false, "error": "no_key" | "rate_limited" | "bad_image" | "gemini_429" | ...}`. 화면은 오류를 보여 주고 직접 고르기로 넘어갈 수 있게 합니다.
+
+**추천 문장** `{"action":"phrase","id":"…","symptom":"메스꺼움","remaining":38,"items":[{"name":"달걀찜","amount":"110g","protein":12.2}]}` → `{"ok":true,"text":"…"}` (선택 기능, 실패해도 화면은 그대로)
+
+**기록** `{"action":"insert","table":"events","data":{"id":"…","event":"visit","utm":"everytime"}}` → `{"ok":true}`. `server_time` 열은 서버 시각으로 자동 기록됩니다. 쓸 수 있는 탭: `users`, `meals`, `symptoms`, `events`, `tab_final`.
+
+**상태 확인** `GET …/exec?action=ping`
+
+```bash
+EXEC="https://script.google.com/macros/s/<배포ID>/exec"
+curl -L -H "Content-Type: text/plain" -d '{"action":"insert","table":"events","data":{"id":"TEST01","event":"visit","utm":"test"}}' "$EXEC"
+```
+
+## 8. 시트 탭
+
+| 탭 | 열 | 무엇 |
+| --- | --- | --- |
+| `visitors` | id, landingUrl, ip, referer, time_stamp, utm, device | 소개 페이지 방문 (중간발표) |
+| `tab_final` | id, email, advice | 이메일 (중간: 출시 알림, 기말: 주간 리포트 신청) |
+| `users` | id, server_time, weight, dose_date, drug, dose, goal_g, utm, device | 시작하기 |
+| `meals` | id, server_time, source, items, protein_g, kcal, ai_ms, edited | 식사 기록 (사진은 저장하지 않음) |
+| `symptoms` | id, server_time, symptom, days_since_dose, remaining_g, recommended | 추천 요청 |
+| `events` | id, server_time, utm, event, value, device, page | 퍼널 이벤트: visit, onboard_done, photo_pick, analyze_ok, analyze_fail, meal_saved, recommend, redflag, helpful, email |
+| `foods` | id, name, aliases, cat, tags, serving_g, prot, kcal, fat, basis | 음식 100개 |
+
+## 9. 추천 규칙 (`site/js/rules.js`)
+
+- 후보: 단백질 보충에 쓸 음식 26개(`foods.json`의 `rec = 1`)
+- 증상별 제외: 메스꺼움·구토·속쓰림은 기름진(지방 100g당 10g 이상이거나 튀김류)·매운 음식, 설사는 여기에 유제품까지, 입맛 없음은 기름진 음식
+- 증상별 분량: 메스꺼움·입맛 없음 70%, 구토 60%, 설사·속쓰림 80%
+- 투여 후 2일 이내: 기름진 음식 제외, 분량 85% 이하
+- 고르는 법: 남은 단백질을 2~3가지로 나눈 양에 가까운 음식부터, 부드러운 음식 등 증상에 맞는 꼬리표에 가산점, 오늘 먹은 음식은 감점, 같은 종류(달걀·두부·유제품·생선 등)는 하나만
+- 위험 증상(심한 복통 지속, 멈추지 않는 구토, 오른쪽 윗배 통증·황달, 얼굴 부기·호흡 곤란)은 음식 추천을 멈추고 상담 안내
+- 증상 비율·지속기간 중앙값은 식약처 위고비 허가사항의 68주 임상시험 값(오심 43.9%·8일, 설사 29.7%·3일, 구토 24.5%·2일, 변비 24.2%·47일). 사용자의 기록 일수가 중앙값보다 길면 진료 때 말하도록 안내
+
+## 10. XyZ 가설 검정 재현
+
+```bash
+pip install -r analysis/requirements.txt
+python analysis/final_test.py --sheet 1YjCLmnRgs16C_qox25-zEn2T3OvqeFzBq4FprLyjTNg --fig analysis/fig --out analysis/result.md
+```
+
+- 주 가설: 적어도 30%의 홍보글 유입 방문자는 식사 사진 분석 결과를 끝까지 확인할 것이다. `events`의 visit(utm이 홍보 채널) 중 analyze_ok 비율, H0: p = 0.30 vs H1: p < 0.30. n·p0 < 10이면 Exact Binomial을 주 결과로 씁니다.
+- 보조 분석: 이메일 전환율 중간(1/29) vs 기말, 2-표본 비율 Z검정과 Fisher 정확 검정
+- 시트가 '링크가 있는 모든 사용자: 뷰어'로 공개돼 있어야 읽을 수 있습니다. 본인 테스트 id는 `--exclude`로 뺍니다.
+
+중간발표 검정: `python analysis/xyz_test.py --sheet <시트 ID>`
+
+## 11. 음식 데이터 다시 만들기
+
+```bash
+python tools/fetch_mfds.py 15100070 raw/food_15100070.json
+python tools/fetch_mfds.py 15100065 raw/raw_15100065.json
+python tools/fetch_mfds.py 15100066 raw/proc_15100066.json
+python tools/build_foods.py --raw raw
+```
+
+- 같은 음식이 여러 줄이면 실제 분석값을 먼저 고릅니다: 가정식(분석) → 외식(분석) → 외식(재료량 기반) → 급식
+- 두부·순두부·연두부·그릭요거트·요구르트·두유·치즈는 가공식품이라 같은 종류 제품들의 중앙값을 씁니다
+- 영양값은 100g 또는 100ml 기준이고, 100ml는 100g으로 봅니다. 1인분·추천 분량은 앱 기본값입니다
+
+## 12. 자주 나는 오류
+
+| 증상 | 원인과 해결 |
+| --- | --- |
+| 화면에 "서버에 연결하지 못했어요" | `config.js` 주소가 틀렸거나, 웹 앱 액세스가 '모든 사용자'가 아님 |
+| 고친 코드가 반영되지 않음 | Apps Script에서 **새 버전**으로 다시 배포해야 함 |
+| `no_key` | 스크립트 속성 `GEMINI_API_KEY`가 비어 있음 |
+| `gemini_404` | 모델 이름이 바뀜 → 스크립트 속성 `GEMINI_MODEL`에 현재 모델 이름 |
+| `gemini_429` 또는 `rate_limited` | 무료 사용량 또는 앱의 횟수 제한 초과. 잠시 뒤 다시 시도 |
+| 아이폰 HEIC 사진이 PC 크롬에서 안 열림 | 휴대폰 브라우저에서 올리거나 JPEG로 저장 |
+
+## 13. 출처와 고지
+
+- 영양값: 식품의약품안전처 「전국통합식품영양성분정보(음식·원재료성식품·가공식품) 표준데이터」, 공공데이터포털 (기준일 2026-11-25)
+- 증상 정보: 식품의약품안전처 위고비프리필드펜 허가사항
+- 소개 페이지 사진: Unsplash 무료 사진, 마운자로 펜 사진은 Wikimedia Commons(CC BY-SA, 페이지 바닥글에 출처)
+- 위고비·마운자로는 설명을 위해 쓴 제품명이며, 핏로그는 제약사와 관계가 없습니다

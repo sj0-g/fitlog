@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>핏로그 · 식사 사진으로 단백질 확인</title>
+<meta name="description" content="위고비·마운자로 사용자를 위한 식사 기록. 식사 사진 한 장으로 단백질을 계산하고, 투여 경과일과 증상에 맞는 다음 끼니를 추천합니다.">
+<meta property="og:title" content="핏로그 · 식사 사진으로 단백질 확인">
+<meta property="og:description" content="식사 사진 한 장으로 단백질을 계산하고, 몸 상태에 맞는 다음 끼니를 골라 드려요.">
+<meta property="og:image" content="img/hero.jpg">
+<meta name="theme-color" content="#F2F4F6">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 72 72%27%3E%3Crect width=%2772%27 height=%2772%27 rx=%2718%27 fill=%27%230f8a6c%27/%3E%3Cpath d=%27M41%2021C34%2021%2030.5%2024.5%2030.5%2031V44c0%205%202.8%208%207.2%208%27 fill=%27none%27 stroke=%27%23fff%27 stroke-width=%278%27 stroke-linecap=%27round%27/%3E%3Cpath d=%27M37.7%2052c4.4%200%207.3-3%207.3-8V20%27 fill=%27none%27 stroke=%27%23FFC83D%27 stroke-width=%278%27 stroke-linecap=%27round%27/%3E%3Cpath d=%27M22%2033.5h15.5%27 stroke=%27%23FFC83D%27 stroke-width=%278%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.2-1.8A1.5 1.5 0 0 1 10.5 3.5h3a1.5 1.5 0 0 1 1.2.7L15.9 6h1.6A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path class="draw" d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-bowl" viewBox="0 0 48 48"><path d="M8 22h32a16 16 0 0 1-32 0z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M18 14c0-3 3-3 3-6M26 14c0-3 3-3 3-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M14 40h20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.2v.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="page">
+  <aside class="intro">
+    <a class="logo" href="index.html" aria-label="핏로그 소개 페이지">
+      <span class="mark"><svg viewBox="0 0 72 72"><rect width="72" height="72" rx="18" fill="#0f8a6c"/><path d="M41 21C34 21 30.5 24.5 30.5 31V44c0 5 2.8 8 7.2 8" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><path d="M37.7 52c4.4 0 7.3-3 7.3-8V20" fill="none" stroke="#FFC83D" stroke-width="8" stroke-linecap="round"/><path d="M22 33.5h15.5" stroke="#FFC83D" stroke-width="8" stroke-linecap="round"/></svg></span>핏로그
+    </a>
+    <p class="eyebrow">GLP-1 비만치료제 사용자를 위한 식사 기록</p>
+    <h1>사진 한 장으로<br>오늘 단백질을 채워요</h1>
+    <p class="lead">위고비·마운자로를 맞는 동안에는 식욕이 줄어 단백질이 부족해지기 쉬워요. 핏로그는 식사 사진에서 음식과 양을 찾아 식약처 영양성분 데이터로 단백질을 계산하고, 오늘 남은 양과 몸 상태에 맞춰 다음 끼니를 골라 드려요.</p>
+    <ol class="steps">
+      <li><b>01</b><span><strong>식사 사진 올리기</strong>AI가 음식 이름, 담긴 양, 먹은 비율을 찾아요</span></li>
+      <li><b>02</b><span><strong>결과 확인하고 고치기</strong>단백질은 식약처 데이터 값으로 계산해요</span></li>
+      <li><b>03</b><span><strong>다음 끼니 추천</strong>투여 경과일과 증상에 맞춰 세 가지를 골라요</span></li>
+    </ol>
+    <p class="fine">진단, 처방, 용량 조언은 하지 않아요. 사진은 분석에만 쓰고 저장하지 않아요.</p>
+  </aside>
+
+  <main class="app" id="app">
+    <header class="bar">
+      <button class="icon-btn" id="btn-back" aria-label="뒤로" hidden><svg><use href="#i-back"/></svg></button>
+      <a class="logo sm" href="index.html"><span class="mark"><svg viewBox="0 0 72 72"><rect width="72" height="72" rx="18" fill="#0f8a6c"/><path d="M41 21C34 21 30.5 24.5 30.5 31V44c0 5 2.8 8 7.2 8" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><path d="M37.7 52c4.4 0 7.3-3 7.3-8V20" fill="none" stroke="#FFC83D" stroke-width="8" stroke-linecap="round"/><path d="M22 33.5h15.5" stroke="#FFC83D" stroke-width="8" stroke-linecap="round"/></svg></span>핏로그</a>
+      <span class="bar-title" id="bar-title"></span>
+      <span class="dose-chip" id="dose-chip" hidden></span>
+    </header>
+    <div class="band" id="mock-band" hidden>시연 모드예요. 사진 대신 예시 결과를 보여 주고, 기록은 이 기기에만 남아요.</div>
+
+    <!-- 처음 쓸 때 -->
+    <section class="view" data-view="onboard">
+      <div class="body">
+        <h2 class="title">위고비 맞은 뒤,<br>단백질부터 챙겨요</h2>
+        <p class="desc">식사 사진 한 장이면 단백질을 계산하고, 몸 상태에 맞춰 다음 끼니를 골라 드려요. 가입은 필요 없어요.</p>
+
+        <div class="card form">
+          <label class="field">
+            <span class="k">체중</span>
+            <span class="input-unit"><input id="in-weight" type="number" inputmode="decimal" min="30" max="250" step="0.1" placeholder="예: 67"><em>kg</em></span>
+          </label>
+          <label class="field">
+            <span class="k">마지막 투여일</span>
+            <input id="in-dose-date" type="date">
+          </label>
+          <div class="field">
+            <span class="k">맞고 있는 약</span>
+            <div class="chips" id="drug-chips"></div>
+          </div>
+          <div class="field" id="dose-field">
+            <span class="k">현재 용량</span>
+            <div class="chips" id="dose-chips"></div>
+          </div>
+        </div>
+
+        <div class="card goal">
+          <div class="goal-row">
+            <div>
+              <span class="k">하루 단백질 목표</span>
+              <strong class="goal-num"><span id="goal-val">0</span>g</strong>
+            </div>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-goal="-5" aria-label="5g 줄이기"><svg><use href="#i-minus"/></svg></button>
+              <button type="button" class="step-btn" data-goal="5" aria-label="5g 늘리기"><svg><use href="#i-plus"/></svg></button>
+            </div>
+          </div>
+          <p class="sub">체중 1kg당 1.2g으로 시작해요. 담당 의료진이 정해 준 목표가 있으면 그 값으로 바꿔 주세요.</p>
+        </div>
+      </div>
+      <div class="dock">
+        <button class="btn" id="btn-start" disabled>시작하기</button>
+      </div>
+    </section>
+
+    <!-- 오늘 -->
+    <section class="view" data-view="home">
+      <div class="body">
+        <p class="date" id="today-label"></p>
+        <div class="card hero">
+          <span class="k">오늘 단백질</span>
+          <div class="hero-num"><strong id="today-prot">0</strong><span>/ <b id="today-goal">0</b>g</span></div>
+          <div class="progress"><i id="today-bar"></i></div>
+          <p class="hero-sub" id="today-left"></p>
+        </div>
+
+        <div class="sec-head"><h3>오늘 먹은 것</h3><button class="text-btn" id="btn-manual">직접 고르기</button></div>
+        <div class="card list" id="meal-list"></div>
+
+        <button class="card next" id="btn-next">
+          <span><strong>다음 끼니 추천 받기</strong><em id="next-sub">몸 상태를 고르면 세 가지를 골라 드려요</em></span>
+          <svg class="chev"><use href="#i-back"/></svg>
+        </button>
+
+        <div class="sec-head"><h3>최근 7일</h3><span class="legend"><i></i>목표</span></div>
+        <div class="card chart-card"><div class="chart-box"><canvas id="week-chart" aria-label="최근 7일 단백질 그래프"></canvas></div></div>
+
+        <p class="foot">
+          영양값: 식약처 전국통합식품영양성분정보(공공데이터포털). 증상 비율: 식약처 위고비 허가사항.<br>
+          핏로그는 진단, 처방, 용량 조언을 하지 않아요. <button class="link" id="btn-reset">처음 정보 다시 입력</button>
+        </p>
+      </div>
+      <div class="dock">
+        <button class="btn" id="btn-photo"><svg><use href="#i-camera"/></svg>식사 사진 올리기</button>
+      </div>
+    </section>
+
+    <!-- 분석·확인 -->
+    <section class="view" data-view="analyze">
+      <div class="body">
+        <div class="photo" id="photo-box"><img id="photo-img" alt="올린 식사 사진"></div>
+        <ol class="progress-steps" id="an-steps">
+          <li data-step="0">사진 보내기</li><li data-step="1">음식 찾기</li><li data-step="2">단백질 계산</li>
+        </ol>
+
+        <div id="an-loading">
+          <div class="card list">
+            <div class="sk-row"><i class="sk w60"></i><i class="sk w30"></i></div>
+            <div class="sk-row"><i class="sk w70"></i><i class="sk w30"></i></div>
+            <div class="sk-row"><i class="sk w50"></i><i class="sk w30"></i></div>
+          </div>
+        </div>
+
+        <div id="an-error" class="state" hidden>
+          <svg class="state-ic"><use href="#i-bowl"/></svg>
+          <strong id="an-error-title">사진을 분석하지 못했어요</strong>
+          <p id="an-error-msg">잠시 뒤 다시 시도하거나, 음식을 직접 골라 주세요.</p>
+          <div class="state-btns">
+            <button class="btn ghost sm" id="btn-retry">다시 시도</button>
+            <button class="btn ghost sm" id="btn-to-manual">직접 고르기</button>
+          </div>
+          <small class="code" id="an-error-code"></small>
+        </div>
+
+        <div id="an-result" hidden>
+          <h2 class="title sm"><span id="an-title">이 식사 단백질</span> <b class="brand"><span id="an-total">0</span>g</b></h2>
+          <p class="desc sm" id="an-desc">AI가 찾은 음식이에요. 틀린 이름이나 양은 눌러서 고쳐 주세요.</p>
+          <div class="card list" id="an-items"></div>
+          <button class="add-row" id="btn-add-food"><svg><use href="#i-plus"/></svg>음식 추가</button>
+          <p class="fine-in">단백질 = 식약처 데이터의 100g당 단백질 × 담긴 양 × 먹은 비율</p>
+        </div>
+      </div>
+      <div class="dock">
+        <button class="btn" id="btn-save" disabled>기록하기</button>
+      </div>
+    </section>
+
+    <!-- 몸 상태 -->
+    <section class="view" data-view="symptom">
+      <div class="body">
+        <h2 class="title">지금 몸 상태는 어때요?</h2>
+        <p class="desc" id="sym-desc"></p>
+        <div class="chips wide" id="sym-chips"></div>
+        <h3 class="flag-head">이런 증상이 있으면 눌러 주세요</h3>
+        <div class="card list flags" id="flag-list"></div>
+      </div>
+      <div class="dock">
+        <button class="btn" id="btn-recommend">다음 끼니 추천 받기</button>
+      </div>
+    </section>
+
+    <!-- 추천 결과 -->
+    <section class="view" data-view="result">
+      <div class="body" id="result-body"></div>
+      <div class="dock">
+        <button class="btn" id="btn-home">오늘 화면으로</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 음식 고르기 -->
+<div class="sheet-wrap" id="sheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-head">
+      <strong id="sheet-title">음식 고르기</strong>
+      <button class="icon-btn" id="sheet-close" aria-label="닫기"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <label class="search"><svg><use href="#i-search"/></svg><input id="sheet-q" type="search" placeholder="음식 이름 (예: 닭가슴살)" autocomplete="off"></label>
+    <div class="chips scroll" id="sheet-cats"></div>
+    <div class="sheet-list" id="sheet-list"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="photo-input" accept="image/*" hidden>
+
+<script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0/dist/fuse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

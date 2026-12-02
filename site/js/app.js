@@ -1,0 +1,755 @@
+/* 핏로그 코어 화면: 온보딩 → 오늘 → 사진 분석·수정 → 몸 상태 → 다음 끼니 추천 */
+(function () {
+  "use strict";
+
+  var CFG = window.FITLOG_CONFIG || {};
+  var R = window.FitRules;
+  var qs = new URLSearchParams(location.search);
+  var LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.protocol === "file:";
+  var MOCK = qs.get("mock") === "1" || !CFG.API_URL;
+  // 로컬 테스트·시연 모드·?nolog=1 에서는 시트에 기록하지 않는다 (검정 데이터 오염 방지)
+  var LOG = !MOCK && !LOCAL && qs.get("nolog") !== "1";
+  var STORE_KEY = "fitlog_v1";
+  var CATS = [
+    { id: "all", label: "전체" }, { id: "staple", label: "밥·면·빵" }, { id: "soup", label: "국·찌개" },
+    { id: "main", label: "고기·생선" }, { id: "protein", label: "달걀·두부" }, { id: "dairy", label: "유제품·두유" },
+    { id: "side", label: "반찬·과일" }
+  ];
+  var EATEN = [{ v: 1, t: "전부" }, { v: 0.75, t: "3/4" }, { v: 0.5, t: "절반" }, { v: 0.25, t: "1/4" }];
+  var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+  var FOODS = [], BY_NAME = {}, fuse = null;
+  var state = load();
+  var draft = null;          // 확인 중인 식사
+  var chart = null;
+  var sheetCb = null, sheetCat = "all";
+  var symSel = "none";
+  var goalTouched = false;
+
+  var $ = function (s) { return document.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+
+  /* ---------- 방문자 id·채널 (랜딩페이지와 같은 쿠키) ---------- */
+  function getCookie(name) {
+    var parts = ("; " + document.cookie).split("; " + name + "=");
+    return parts.length === 2 ? parts.pop().split(";").shift() : "";
+  }
+  function setCookie(name, value, days) {
+    var d = new Date();
+    d.setTime(d.getTime() + days * 86400000);
+    document.cookie = name + "=" + value + "; expires=" + d.toUTCString() + "; path=/";
+  }
+  var uid = getCookie("user");
+  if (!uid) {
+    uid = Math.random().toString(36).substring(2, 8).toUpperCase();
+    setCookie("user", uid, 180);
+  }
+  var utm = qs.get("utm") || sGet("fitlog_utm") || "direct";
+  sSet("fitlog_utm", utm);
+  var device = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ? "mobile" : "desktop";
+
+  function sGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function sSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* 무시 */ } }
+
+  /* ---------- 저장 (이 기기) ---------- */
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (s && typeof s === "object") {
+        return { profile: s.profile || null, meals: s.meals || [], symptoms: s.symptoms || [] };
+      }
+    } catch (e) { /* 무시 */ }
+    return { profile: null, meals: [], symptoms: [] };
+  }
+  function save() {
+    var cut = R.dayKey(new Date(Date.now() - 90 * 86400000));
+    state.meals = state.meals.filter(function (m) { return m.date >= cut; });
+    state.symptoms = state.symptoms.filter(function (m) { return m.date >= cut; });
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* 무시 */ }
+  }
+
+  /* ---------- 백엔드 ---------- */
+  function post(body, timeoutMs) {
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs || 15000) : null;
+    return fetch(CFG.API_URL, { method: "POST", body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) {
+        if (!r.ok) throw new Error("http_" + r.status);
+        return r.json();
+      })
+      .catch(function (e) {
+        throw new Error(e && e.name === "AbortError" ? "timeout" : e && e.name === "TypeError" ? "network" : (e && e.message) || "network");
+      })
+      .finally(function () { if (timer) clearTimeout(timer); });
+  }
+  function logRow(table, data) {
+    if (!LOG) return;
+    data.id = uid;
+    post({ action: "insert", table: table, data: data }, 15000).catch(function () { /* 기록 실패는 화면에 알리지 않음 */ });
+  }
+  function track(event, value) {
+    logRow("events", { utm: utm, event: event, value: value === undefined ? "" : value, device: device, page: "app" });
+  }
+
+  /* ---------- 도움 함수 ---------- */
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function r1(v) { return Math.round(v * 10) / 10; }
+  function fmt(v) { return Number.isInteger(r1(v)) ? String(r1(v)) : r1(v).toFixed(1); }
+  function todayKey() { return R.dayKey(new Date()); }
+  function todayMeals() {
+    var k = todayKey();
+    return state.meals.filter(function (m) { return m.date === k; });
+  }
+  function todayTotal() {
+    return r1(todayMeals().reduce(function (s, m) { return s + (m.protein || 0); }, 0));
+  }
+  function remaining() { return Math.max(0, Math.round(state.profile.goal - todayTotal())); }
+  function doseDays() { return state.profile ? R.daysSince(state.profile.doseDate) : null; }
+  function drugLabel() {
+    var d = state.profile && R.DRUGS[state.profile.drug];
+    return d ? d.label : "";
+  }
+  function itemProtein(it) {
+    var f = BY_NAME[it.name];
+    return f ? r1(f.prot * it.grams * it.eaten / 100) : 0;
+  }
+  function roll(el, to, decimals) {
+    var from = parseFloat(el.textContent) || 0;
+    var t0 = performance.now(), dur = 500;
+    function step(t) {
+      var k = Math.min(1, (t - t0) / dur);
+      var v = from + (to - from) * (1 - Math.pow(1 - k, 3));
+      el.textContent = decimals ? fmt(v) : String(Math.round(v));
+      if (k < 1) requestAnimationFrame(step);
+      else el.textContent = decimals ? fmt(to) : String(Math.round(to));
+    }
+    requestAnimationFrame(step);
+  }
+  var toastTimer = null;
+  function toast(msg) {
+    var el = $("#toast");
+    el.innerHTML = '<svg><use href="#i-check"/></svg>' + esc(msg);
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 1800);
+  }
+  function mealName(time) {
+    var h = parseInt(time, 10);
+    if (h < 5) return "야식";
+    if (h < 11) return "아침";
+    if (h < 16) return "점심";
+    if (h < 21) return "저녁";
+    return "야식";
+  }
+
+  /* ---------- 화면 전환 ---------- */
+  var TITLES = { analyze: "식사 확인", symptom: "다음 끼니", result: "다음 끼니 추천" };
+  function show(name) {
+    $$(".view").forEach(function (v) { v.classList.toggle("on", v.getAttribute("data-view") === name); });
+    var sub = name !== "home" && name !== "onboard";
+    $("#btn-back").hidden = !sub || (name === "onboard");
+    $(".bar .logo").hidden = sub;
+    $("#bar-title").textContent = TITLES[name] || "";
+    $("#dose-chip").hidden = name !== "home";
+    var body = $('.view[data-view="' + name + '"] .body');
+    if (body) body.scrollTop = 0;
+  }
+
+  /* ---------- 온보딩 ---------- */
+  var ob = { drug: "wegovy", dose: "" };
+  function renderOnboard() {
+    var p = state.profile;
+    if (p) {
+      $("#in-weight").value = p.weight;
+      $("#in-dose-date").value = p.doseDate;
+      ob.drug = p.drug;
+      ob.dose = p.dose;
+      $("#goal-val").textContent = p.goal;
+      goalTouched = true;
+    } else {
+      $("#in-dose-date").value = todayKey();
+    }
+    $("#in-dose-date").max = todayKey();
+    $("#drug-chips").innerHTML = Object.keys(R.DRUGS).map(function (k) {
+      return '<button type="button" class="chip' + (k === ob.drug ? " on" : "") + '" data-drug="' + k + '">' + R.DRUGS[k].label + "</button>";
+    }).join("");
+    renderDoses();
+    validateOnboard();
+  }
+  function renderDoses() {
+    var doses = R.DRUGS[ob.drug].doses;
+    $("#dose-field").hidden = !doses.length;
+    if (doses.indexOf(ob.dose) < 0) ob.dose = doses[0] || "";
+    $("#dose-chips").innerHTML = doses.map(function (d) {
+      return '<button type="button" class="chip' + (d === ob.dose ? " on" : "") + '" data-dose="' + d + '">' + d + "</button>";
+    }).join("");
+  }
+  function validateOnboard() {
+    var w = parseFloat($("#in-weight").value);
+    var date = $("#in-dose-date").value;
+    var dd = R.daysSince(date);
+    if (!goalTouched) $("#goal-val").textContent = w > 0 ? R.goalFromWeight(w) : 0;
+    var ok = w >= 30 && w <= 250 && dd !== null && dd >= 0 && dd <= 365 && parseInt($("#goal-val").textContent, 10) > 0;
+    $("#btn-start").disabled = !ok;
+  }
+  function bindOnboard() {
+    $("#in-weight").addEventListener("input", validateOnboard);
+    $("#in-dose-date").addEventListener("input", validateOnboard);
+    $("#drug-chips").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-drug]");
+      if (!b) return;
+      ob.drug = b.getAttribute("data-drug");
+      $$("#drug-chips .chip").forEach(function (c) { c.classList.toggle("on", c === b); });
+      renderDoses();
+    });
+    $("#dose-chips").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-dose]");
+      if (!b) return;
+      ob.dose = b.getAttribute("data-dose");
+      $$("#dose-chips .chip").forEach(function (c) { c.classList.toggle("on", c === b); });
+    });
+    $$("[data-goal]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var v = Math.max(20, Math.min(250, (parseInt($("#goal-val").textContent, 10) || 0) + parseInt(b.getAttribute("data-goal"), 10)));
+        $("#goal-val").textContent = v;
+        goalTouched = true;
+        validateOnboard();
+      });
+    });
+    $("#btn-start").addEventListener("click", function () {
+      state.profile = {
+        weight: r1(parseFloat($("#in-weight").value)),
+        doseDate: $("#in-dose-date").value,
+        drug: ob.drug,
+        dose: ob.dose,
+        goal: parseInt($("#goal-val").textContent, 10)
+      };
+      save();
+      logRow("users", {
+        weight: state.profile.weight, dose_date: state.profile.doseDate, drug: state.profile.drug,
+        dose: state.profile.dose, goal_g: state.profile.goal, utm: utm, device: device
+      });
+      track("onboard_done", state.profile.goal);
+      goHome();
+    });
+  }
+
+  /* ---------- 오늘 ---------- */
+  function goHome() {
+    show("home");
+    renderHome();
+  }
+  function renderHome() {
+    var p = state.profile;
+    var now = new Date();
+    $("#today-label").textContent = (now.getMonth() + 1) + "월 " + now.getDate() + "일 " + DAYS[now.getDay()] + "요일";
+    var d = doseDays();
+    var chip = (p.drug !== "other" ? drugLabel() + " " + p.dose + " · " : "") + (d === 0 ? "투여한 날" : "투여 " + d + "일째");
+    $("#dose-chip").textContent = chip;
+
+    var total = todayTotal();
+    roll($("#today-prot"), total, false);
+    $("#today-goal").textContent = p.goal;
+    $("#today-bar").style.width = Math.min(100, total / p.goal * 100) + "%";
+    var left = remaining();
+    $("#today-left").textContent = left > 0 ? left + "g 남았어요" : "오늘 목표를 채웠어요";
+    $("#next-sub").textContent = left > 0 ? "남은 " + left + "g을 몸 상태에 맞춰 골라 드려요" : "오늘 목표는 채웠어요. 몸 상태만 확인해도 돼요";
+
+    var meals = todayMeals();
+    $("#meal-list").innerHTML = meals.length ? meals.map(function (m) {
+      var names = m.items.map(function (it) { return it.name === "기타" ? it.label || "기타" : it.name; }).join(", ");
+      return '<div class="row"><div class="main"><div class="name">' + mealName(m.time) + " " + esc(m.time) +
+        '</div><div class="meta">' + esc(names) + '</div></div><span class="val">' + fmt(m.protein) +
+        'g</span><button class="del" data-del="' + esc(m.id) + '" aria-label="이 식사 지우기"><svg><use href="#i-close"/></svg></button></div>';
+    }).join("") : '<div class="empty"><svg><use href="#i-bowl"/></svg><strong>아직 기록한 식사가 없어요</strong><p>식사 사진을 올리면 단백질을 계산해 드려요</p></div>';
+    renderChart();
+  }
+  function renderChart() {
+    if (!window.Chart) return;
+    var labels = [], data = [], colors = [];
+    for (var i = 6; i >= 0; i--) {
+      var d = new Date(Date.now() - i * 86400000);
+      var k = R.dayKey(d);
+      labels.push(i === 0 ? "오늘" : DAYS[d.getDay()]);
+      data.push(r1(state.meals.filter(function (m) { return m.date === k; }).reduce(function (s, m) { return s + m.protein; }, 0)));
+      colors.push(i === 0 ? "#0f8a6c" : "#cfd5db");
+    }
+    var goal = state.profile.goal;
+    var goalLine = labels.map(function () { return goal; });
+    if (chart) {
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = data;
+      chart.data.datasets[0].backgroundColor = colors;
+      chart.data.datasets[1].data = goalLine;
+      chart.update();
+      return;
+    }
+    chart = new Chart($("#week-chart"), {
+      data: {
+        labels: labels,
+        datasets: [
+          { type: "bar", data: data, backgroundColor: colors, borderRadius: 6, maxBarThickness: 26, order: 2 },
+          { type: "line", data: goalLine, borderColor: "#8b95a1", borderDash: [4, 4], borderWidth: 1.5, pointRadius: 0, order: 1 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: { duration: 400 },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (c) { return c.datasetIndex ? "목표 " + c.raw + "g" : c.raw + "g"; } } } },
+        scales: {
+          x: { grid: { display: false }, border: { display: false }, ticks: { color: "#8b95a1", font: { family: "Pretendard", size: 12 } } },
+          y: { beginAtZero: true, suggestedMax: goal * 1.15, grid: { color: "#f2f4f6" }, border: { display: false },
+               ticks: { color: "#b0b8c1", maxTicksLimit: 4, font: { family: "Pretendard", size: 11 } } }
+        }
+      }
+    });
+  }
+  function bindHome() {
+    $("#btn-photo").addEventListener("click", function () { $("#photo-input").click(); });
+    $("#photo-input").addEventListener("change", function (e) {
+      var file = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      track("photo_pick");
+      startAnalyze(file);
+    });
+    $("#btn-manual").addEventListener("click", function () { startManual(); });
+    $("#btn-next").addEventListener("click", function () { openSymptom(); });
+    $("#meal-list").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-del]");
+      if (!b || !window.confirm("이 식사 기록을 지울까요?")) return;
+      var id = b.getAttribute("data-del");
+      state.meals = state.meals.filter(function (m) { return m.id !== id; });
+      save();
+      renderHome();
+    });
+    $("#btn-reset").addEventListener("click", function () {
+      show("onboard");
+      renderOnboard();
+    });
+    $("#btn-back").addEventListener("click", goHome);
+    $("#btn-home").addEventListener("click", goHome);
+  }
+
+  /* ---------- 사진 분석 ---------- */
+  function setStep(n) {
+    $$("#an-steps li").forEach(function (li) {
+      var i = parseInt(li.getAttribute("data-step"), 10);
+      li.classList.toggle("on", i === n);
+      li.classList.toggle("done", i < n);
+    });
+  }
+  function anState(which) {
+    $("#an-loading").hidden = which !== "loading";
+    $("#an-error").hidden = which !== "error";
+    $("#an-result").hidden = which !== "result";
+    $("#btn-save").disabled = which !== "result" || !draft.items.some(function (it) { return BY_NAME[it.name]; });
+  }
+  function startAnalyze(file) {
+    if (draft && draft.photoUrl) URL.revokeObjectURL(draft.photoUrl);
+    draft = { source: "photo", items: [], photoUrl: URL.createObjectURL(file), file: file, edited: false, ms: null };
+    $("#photo-img").src = draft.photoUrl;
+    $("#photo-box").hidden = false;
+    $("#an-steps").hidden = false;
+    $("#an-title").textContent = "이 식사 단백질";
+    $("#an-desc").textContent = "AI가 찾은 음식이에요. 틀린 이름이나 양은 눌러서 고쳐 주세요.";
+    show("analyze");
+    runAnalyze();
+  }
+  function runAnalyze() {
+    anState("loading");
+    setStep(0);
+    var t0 = Date.now();
+    resizeImage(draft.file, CFG.PHOTO_MAX_PX || 1024).then(function (b64) {
+      setStep(1);
+      if (MOCK) return mockAnalyze();
+      return post({ action: "analyze", id: uid, image: b64, mime: "image/jpeg" }, CFG.ANALYZE_TIMEOUT_MS || 45000);
+    }).then(function (res) {
+      if (!res || !res.ok) throw new Error((res && res.error) || "unknown");
+      setStep(2);
+      if (!res.is_food || !res.items.length) throw new Error("not_food");
+      draft.ms = Date.now() - t0;
+      draft.items = res.items.map(function (it) {
+        return { name: it.name, label: it.label, grams: Math.max(10, Math.round(it.grams || 0)), eaten: it.eaten === undefined ? 1 : it.eaten };
+      });
+      track("analyze_ok", draft.ms);
+      setTimeout(function () { setStep(3); renderDraft(); anState("result"); }, 250);
+    }).catch(function (err) {
+      var code = String(err && err.message || err);
+      track("analyze_fail", code);
+      var msgs = {
+        not_food: ["음식을 찾지 못했어요", "음식이 잘 보이게 다시 찍거나, 직접 골라 주세요."],
+        no_key: ["AI 분석을 아직 쓸 수 없어요", "음식을 직접 골라도 단백질은 똑같이 계산돼요."],
+        rate_limited: ["잠시 뒤 다시 시도해 주세요", "짧은 시간에 분석을 많이 요청했어요. 직접 고르기는 바로 쓸 수 있어요."],
+        timeout: ["분석이 오래 걸려 멈췄어요", "연결 상태를 확인하고 다시 시도해 주세요."],
+        network: ["서버에 연결하지 못했어요", "인터넷 연결을 확인하고 다시 시도하거나, 음식을 직접 골라 주세요."],
+        decode: ["사진을 읽지 못했어요", "다른 사진을 고르거나, 직접 골라 주세요."]
+      };
+      var m = msgs[code] || ["사진을 분석하지 못했어요", "잠시 뒤 다시 시도하거나, 음식을 직접 골라 주세요."];
+      $("#an-error-title").textContent = m[0];
+      $("#an-error-msg").textContent = m[1];
+      $("#an-error-code").textContent = "오류 코드: " + code;
+      $("#btn-retry").hidden = code === "no_key" || code === "not_food";
+      anState("error");
+    });
+  }
+  function resizeImage(file, maxPx) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, maxPx / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * s);
+        c.height = Math.round(img.naturalHeight * s);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL("image/jpeg", 0.8).split(",")[1]);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("decode")); };
+      img.src = url;
+    });
+  }
+  function mockAnalyze() {
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        resolve({ ok: true, is_food: true, ms: 1400, items: [
+          { name: "잡곡밥", label: "잡곡밥", grams: 180, eaten: 1 },
+          { name: "고등어구이", label: "고등어 구이", grams: 110, eaten: 1 },
+          { name: "시금치나물", label: "시금치 무침", grams: 60, eaten: 1 },
+          { name: "두부 된장국", label: "된장국", grams: 250, eaten: 0.5 }
+        ] });
+      }, 1400);
+    });
+  }
+  function startManual(keepPhoto) {
+    if (!keepPhoto) {
+      if (draft && draft.photoUrl) URL.revokeObjectURL(draft.photoUrl);
+      draft = { source: "manual", items: [], photoUrl: null, edited: true, ms: null };
+      $("#photo-box").hidden = true;
+    } else {
+      draft.source = "photo_manual";
+      draft.edited = true;
+    }
+    $("#an-steps").hidden = true;
+    $("#an-title").textContent = "직접 고른 식사 단백질";
+    $("#an-desc").textContent = "먹은 음식을 고르고 양을 맞춰 주세요.";
+    show("analyze");
+    renderDraft();
+    anState("result");
+    track("manual_open");
+    openSheet(addFood);
+  }
+  function addFood(f) {
+    draft.items.push({ name: f.name, label: "", grams: f.serving_g, eaten: 1, added: true });
+    draft.edited = true;
+    renderDraft();
+    anState("result");
+  }
+  function renderDraft() {
+    var total = 0;
+    $("#an-items").innerHTML = draft.items.length ? draft.items.map(function (it, i) {
+      var f = BY_NAME[it.name];
+      var p = itemProtein(it);
+      total += p;
+      var seg = EATEN.map(function (e) {
+        var on = Math.abs(e.v - it.eaten) < 0.13;
+        return '<button type="button" data-eat="' + e.v + '"' + (on ? ' class="on"' : "") + ">" + e.t + "</button>";
+      }).join("");
+      return '<div class="item" data-i="' + i + '">' +
+        '<div class="item-top"><button type="button" class="item-name' + (f ? "" : " unknown") + '" data-act="rename">' +
+        esc(f ? it.name : "음식 고르기") + '</button><span class="val">' + fmt(p) + 'g</span>' +
+        '<button type="button" class="del" data-act="remove" aria-label="빼기"><svg><use href="#i-close"/></svg></button></div>' +
+        (it.label ? '<div class="item-label">사진 속: ' + esc(it.label) + (f ? "" : " · 목록에 없어 직접 골라 주세요") + "</div>" : "") +
+        '<div class="item-ctrl"><span class="qty"><button type="button" data-act="minus" aria-label="10g 줄이기"><svg><use href="#i-minus"/></svg></button>' +
+        '<input type="number" inputmode="numeric" min="0" max="2000" value="' + it.grams + '" data-act="grams" aria-label="담긴 양(g)"><em>g</em>' +
+        '<button type="button" data-act="plus" aria-label="10g 늘리기"><svg><use href="#i-plus"/></svg></button></span>' +
+        '<span class="seg" role="group" aria-label="먹은 비율">' + seg + "</span></div></div>";
+    }).join("") : '<div class="empty"><svg><use href="#i-bowl"/></svg><strong>고른 음식이 없어요</strong><p>아래에서 음식을 추가해 주세요</p></div>';
+    roll($("#an-total"), r1(total), true);
+    $("#btn-save").disabled = !draft.items.some(function (it) { return BY_NAME[it.name]; });
+  }
+  function bindAnalyze() {
+    $("#an-items").addEventListener("click", function (e) {
+      var row = e.target.closest(".item");
+      if (!row) return;
+      var i = parseInt(row.getAttribute("data-i"), 10);
+      var it = draft.items[i];
+      var b = e.target.closest("[data-act],[data-eat]");
+      if (!b) return;
+      var act = b.getAttribute("data-act");
+      if (b.hasAttribute("data-eat")) { it.eaten = parseFloat(b.getAttribute("data-eat")); }
+      else if (act === "minus") { it.grams = Math.max(0, it.grams - 10); }
+      else if (act === "plus") { it.grams = Math.min(2000, it.grams + 10); }
+      else if (act === "remove") { draft.items.splice(i, 1); }
+      else if (act === "rename") {
+        openSheet(function (f) {
+          if (!BY_NAME[it.name]) it.grams = it.grams || f.serving_g;
+          it.name = f.name;
+          draft.edited = true;
+          renderDraft();
+        }, "음식 바꾸기");
+        return;
+      } else { return; }
+      draft.edited = true;
+      renderDraft();
+    });
+    $("#an-items").addEventListener("change", function (e) {
+      if (e.target.getAttribute("data-act") !== "grams") return;
+      var i = parseInt(e.target.closest(".item").getAttribute("data-i"), 10);
+      draft.items[i].grams = Math.max(0, Math.min(2000, Math.round(parseFloat(e.target.value) || 0)));
+      draft.edited = true;
+      renderDraft();
+    });
+    $("#btn-add-food").addEventListener("click", function () { openSheet(addFood); });
+    $("#btn-retry").addEventListener("click", runAnalyze);
+    $("#btn-to-manual").addEventListener("click", function () { startManual(true); });
+    $("#btn-save").addEventListener("click", saveMeal);
+  }
+  function saveMeal() {
+    var items = draft.items.filter(function (it) { return BY_NAME[it.name] && it.grams > 0; }).map(function (it) {
+      return { name: it.name, label: it.label || "", grams: it.grams, eaten: it.eaten, protein: itemProtein(it) };
+    });
+    if (!items.length) return;
+    var protein = r1(items.reduce(function (s, it) { return s + it.protein; }, 0));
+    var kcal = Math.round(items.reduce(function (s, it) { var f = BY_NAME[it.name]; return s + f.kcal * it.grams * it.eaten / 100; }, 0));
+    var now = new Date();
+    var time = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    state.meals.push({ id: Date.now().toString(36), date: todayKey(), time: time, source: draft.source, items: items, protein: protein });
+    save();
+    logRow("meals", {
+      source: draft.source,
+      items: items.map(function (it) { return { n: it.name, g: it.grams, e: it.eaten, p: it.protein }; }),
+      protein_g: protein, kcal: kcal, ai_ms: draft.ms || "", edited: draft.edited ? 1 : 0
+    });
+    track("meal_saved", protein);
+    if (draft.photoUrl) URL.revokeObjectURL(draft.photoUrl);
+    draft = null;
+    goHome();
+    toast("기록했어요 · 단백질 " + fmt(protein) + "g");
+  }
+
+  /* ---------- 음식 고르기 시트 ---------- */
+  function openSheet(cb, title) {
+    sheetCb = cb;
+    sheetCat = "all";
+    $("#sheet-title").textContent = title || "음식 고르기";
+    $("#sheet-q").value = "";
+    $("#sheet-cats").innerHTML = CATS.map(function (c) {
+      return '<button type="button" class="chip' + (c.id === "all" ? " on" : "") + '" data-cat="' + c.id + '">' + c.label + "</button>";
+    }).join("");
+    renderSheet();
+    $("#sheet").hidden = false;
+    if (device === "desktop") setTimeout(function () { $("#sheet-q").focus(); }, 60);
+  }
+  function closeSheet() { $("#sheet").hidden = true; sheetCb = null; }
+  function renderSheet() {
+    var q = $("#sheet-q").value.trim();
+    var list;
+    if (q) {
+      list = fuse ? fuse.search(q, { limit: 30 }).map(function (r) { return r.item; })
+        : FOODS.filter(function (f) { return (f.name + "," + f.aliases).indexOf(q) >= 0; });
+    } else {
+      list = FOODS.filter(function (f) { return sheetCat === "all" || f.cat === sheetCat; });
+    }
+    $("#sheet-cats").hidden = !!q;
+    if (!list.length) {
+      var sug = ["닭가슴살", "두부", "달걀찜", "그릭요거트", "쌀밥"];
+      $("#sheet-list").innerHTML = '<div class="no-result"><strong>검색 결과가 없어요</strong><p>이런 이름은 어때요?</p><div class="chips">' +
+        sug.map(function (s) { return '<button type="button" class="chip" data-sug="' + s + '">' + s + "</button>"; }).join("") + "</div></div>";
+      return;
+    }
+    $("#sheet-list").innerHTML = list.map(function (f) {
+      return '<button type="button" class="pick" data-name="' + esc(f.name) + '"><strong>' + esc(f.name) +
+        "</strong><span>" + f.basis + "당 단백질 " + fmt(f.prot) + "g</span></button>";
+    }).join("");
+  }
+  function bindSheet() {
+    $("#sheet-q").addEventListener("input", renderSheet);
+    $("#sheet-cats").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-cat]");
+      if (!b) return;
+      sheetCat = b.getAttribute("data-cat");
+      $$("#sheet-cats .chip").forEach(function (c) { c.classList.toggle("on", c === b); });
+      renderSheet();
+    });
+    $("#sheet-list").addEventListener("click", function (e) {
+      var s = e.target.closest("[data-sug]");
+      if (s) { $("#sheet-q").value = s.getAttribute("data-sug"); renderSheet(); return; }
+      var b = e.target.closest("[data-name]");
+      if (!b) return;
+      var f = BY_NAME[b.getAttribute("data-name")];
+      var cb = sheetCb;
+      closeSheet();
+      if (f && cb) cb(f);
+    });
+    $("#sheet-close").addEventListener("click", closeSheet);
+    $("#sheet").addEventListener("click", function (e) { if (e.target === this) closeSheet(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("#sheet").hidden) closeSheet(); });
+  }
+
+  /* ---------- 몸 상태 ---------- */
+  function openSymptom() {
+    symSel = "none";
+    var d = doseDays();
+    $("#sym-desc").textContent = "남은 단백질 " + remaining() + "g · " + (state.profile.drug !== "other" ? drugLabel() + " " : "") +
+      (d === 0 ? "투여한 날" : "투여 " + d + "일째");
+    $("#sym-chips").innerHTML = R.SYMPTOMS.map(function (s) {
+      return '<button type="button" class="chip' + (s.id === symSel ? " on" : "") + '" data-sym="' + s.id + '">' + s.label + "</button>";
+    }).join("");
+    $("#flag-list").innerHTML = R.RED_FLAGS.map(function (f) {
+      return '<button type="button" class="flag" data-flag="' + f.id + '"><i></i>' + esc(f.label) + "</button>";
+    }).join("");
+    show("symptom");
+  }
+  function bindSymptom() {
+    $("#sym-chips").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-sym]");
+      if (!b) return;
+      symSel = b.getAttribute("data-sym");
+      $$("#sym-chips .chip").forEach(function (c) { c.classList.toggle("on", c === b); });
+      $$("#flag-list .flag").forEach(function (c) { c.classList.remove("on"); });
+    });
+    $("#flag-list").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-flag]");
+      if (!b) return;
+      var on = !b.classList.contains("on");
+      $$("#flag-list .flag").forEach(function (c) { c.classList.toggle("on", c === b && on); });
+      $$("#sym-chips .chip").forEach(function (c) { c.classList.toggle("on", !on && c.getAttribute("data-sym") === "none"); });
+      symSel = on ? b.getAttribute("data-flag") : "none";
+    });
+    $("#btn-recommend").addEventListener("click", renderResult);
+  }
+
+  /* ---------- 추천 결과 ---------- */
+  function renderResult() {
+    var left = remaining();
+    var d = doseDays();
+    var eaten = [];
+    todayMeals().forEach(function (m) { m.items.forEach(function (it) { eaten.push(it.name); }); });
+    var res = R.recommend(FOODS, { remaining: left, symptom: symSel, daysSinceDose: d, eatenToday: eaten });
+
+    if (symSel !== "none") state.symptoms.push({ date: todayKey(), symptom: symSel });
+    save();
+    logRow("symptoms", {
+      symptom: symSel, days_since_dose: d, remaining_g: left,
+      recommended: res.items.map(function (it) { return it.food.name + ":" + it.grams; }).join("|")
+    });
+    track(res.stop ? "redflag" : "recommend", symSel);
+
+    var html = "";
+    if (res.stop) {
+      html = '<div class="card stop"><svg class="stop-ic"><use href="#i-alert"/></svg>' +
+        "<h2>음식 추천보다 의료진 상담이 먼저예요</h2><p>" + esc(res.flag.detail) + "</p>" +
+        "<p>처방받은 병원이나 약국에 바로 문의해 주세요. 숨쉬기 힘들거나 의식이 흐려지면 119에 연락하세요.</p></div>" +
+        '<p class="foot">고른 증상: ' + esc(res.flag.label) + ". 핏로그는 진단을 하지 않으며, 이 화면에서는 음식을 추천하지 않아요.</p>";
+      $("#result-body").innerHTML = html;
+      show("result");
+      return;
+    }
+
+    var sym = res.symptom;
+    if (sym.id !== "none") {
+      var n = R.symptomDay(state.symptoms, sym.id);
+      var w = sym.wegovy;
+      html += '<div class="card info"><span class="k">' + esc(sym.label) + "</span>";
+      if (w && state.profile.drug === "wegovy") {
+        html += "<p>위고비 임상시험에서 <span class=\"num\">" + w.pct + "%</span>가 겪은 흔한 증상이에요. 지속기간 중앙값은 <span class=\"num\">" + w.median + "일</span>이었어요.</p>";
+        html += "<p>기록상 " + n + "일째예요." + (n > w.median ? ' <span class="warn-line">중앙값보다 길어지고 있어요. 다음 진료 때 말씀해 보세요.</span>' : "") + "</p>";
+      } else if (w) {
+        html += "<p>GLP-1 계열 치료제에서 흔히 보고되는 증상이에요. 기록상 " + n + "일째예요.</p>";
+      }
+      html += "<p>" + esc(sym.tip) + "</p></div>";
+    }
+
+    if (res.done) {
+      html += '<h2 class="title sm">오늘 목표를 채웠어요</h2><p class="desc sm">' + esc(res.notes[0]) + "</p>";
+    } else {
+      html += '<h2 class="title sm">남은 ' + left + "g, 이렇게 채워 보세요</h2>";
+      if (res.notes.length) html += '<div class="notes">' + res.notes.map(function (t) { return "<p>" + esc(t) + "</p>"; }).join("") + "</div>";
+      html += res.items.map(function (it) {
+        var f = it.food;
+        return '<div class="card rec"><div class="main"><div class="name">' + esc(f.name) + '</div><div class="amt">' + it.grams + "g" +
+          (it.amount ? " · " + esc(it.amount) : "") + '</div><div class="tags">' +
+          it.reasons.map(function (t) { return '<span class="tag">' + esc(t) + "</span>"; }).join("") + "</div></div>" +
+          '<div class="p"><strong>' + fmt(it.protein) + "g</strong><span>단백질</span></div></div>";
+      }).join("");
+      html += '<div class="sum"><span>' + res.items.length + "가지 합계</span><b>" + fmt(res.total) + "g</b></div>";
+      if (res.side && res.side.length) {
+        html += '<div class="card"><span class="k">함께 드시면 좋아요</span><p class="side">' + res.side.map(function (f) { return esc(f.name); }).join(", ") + " 같은 식이섬유 음식과 물</p></div>";
+      }
+      if (!MOCK) html += '<div class="card ai" id="ai-card"><span class="badge ai">AI 한 줄 정리</span><p><i class="sk w90"></i></p></div>';
+    }
+
+    html += '<div class="card" id="ask-card"><span class="k">이 추천이 도움이 됐나요?</span><div class="ask">' +
+      '<button class="btn ghost sm" data-help="yes">도움 됐어요</button><button class="btn ghost sm" data-help="no">아쉬워요</button></div></div>';
+    html += '<div class="card" id="mail-card"><span class="k">매주 단백질 리포트를 메일로 받아 볼래요?</span>' +
+      '<div class="email-row"><input id="in-email" type="email" placeholder="이메일 주소" autocomplete="email"><button class="btn sm" id="btn-email">받기</button></div></div>';
+    html += '<p class="foot">추천은 식약처 영양성분 데이터와 앱 규칙으로 고른 예시예요. 진단, 처방, 용량 조언이 아니며, 담당 의료진의 안내가 우선이에요.</p>';
+
+    $("#result-body").innerHTML = html;
+    show("result");
+    bindResult();
+
+    if (!MOCK && !res.done && res.items.length) {
+      post({
+        action: "phrase", id: uid, symptom: sym.label, remaining: left,
+        items: res.items.map(function (it) { return { name: it.food.name, amount: it.grams + "g", protein: it.protein }; })
+      }, 8000).then(function (r) {
+        if (!r.ok || !r.text) throw new Error("x");
+        var card = $("#ai-card");
+        if (card) card.querySelector("p").textContent = r.text;
+      }).catch(function () {
+        var card = $("#ai-card");
+        if (card) card.remove();
+      });
+    }
+  }
+  function bindResult() {
+    var ask = $("#ask-card");
+    if (ask) ask.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-help]");
+      if (!b) return;
+      track("helpful", b.getAttribute("data-help"));
+      ask.querySelector(".ask").outerHTML = '<div class="done-line"><svg><use href="#i-check"/></svg>의견을 남겼어요</div>';
+    });
+    var btn = $("#btn-email");
+    if (btn) btn.addEventListener("click", function () {
+      var v = $("#in-email").value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) {
+        $("#in-email").focus();
+        toast("이메일 주소를 확인해 주세요");
+        return;
+      }
+      logRow("tab_final", { email: v, advice: "주간 리포트 신청(앱)" });
+      track("email");
+      $("#mail-card .email-row").outerHTML = '<div class="done-line"><svg><use href="#i-check"/></svg>신청했어요. 리포트 기능이 열리면 이 주소로 알려 드릴게요</div>';
+    });
+  }
+
+  /* ---------- 시작 ---------- */
+  function init() {
+    if (MOCK) $("#mock-band").hidden = false;
+    bindOnboard();
+    bindHome();
+    bindAnalyze();
+    bindSheet();
+    bindSymptom();
+    track("visit", document.referrer || "");
+    fetch("data/foods.json").then(function (r) { return r.json(); }).then(function (list) {
+      FOODS = list;
+      FOODS.forEach(function (f) { BY_NAME[f.name] = f; });
+      if (window.Fuse) {
+        fuse = new Fuse(FOODS, { keys: [{ name: "name", weight: 2 }, { name: "aliases", weight: 1 }], threshold: 0.4, ignoreLocation: true });
+      }
+      if (state.profile) goHome();
+      else { show("onboard"); renderOnboard(); }
+    }).catch(function () {
+      document.querySelector(".app").innerHTML = '<div class="state"><strong>음식 목록을 불러오지 못했어요</strong><p>새로고침해 주세요.</p></div>';
+    });
+  }
+  init();
+})();
