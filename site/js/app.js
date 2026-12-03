@@ -564,7 +564,7 @@
     }
     $("#sheet-list").innerHTML = list.map(function (f) {
       return '<button type="button" class="pick" data-name="' + esc(f.name) + '"><strong>' + esc(f.name) +
-        "</strong><span>" + f.basis + "당 단백질 " + fmt(f.prot) + "g</span></button>";
+        "</strong><span>100g당 단백질 " + fmt(f.prot) + "g</span></button>";
     }).join("");
   }
   function bindSheet() {

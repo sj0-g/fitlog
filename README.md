@@ -10,7 +10,7 @@
 | 소개 페이지 (중간발표 랜딩) | https://fitlog-glp.netlify.app |
 | DB (Google Sheets, 공개 보기) | https://docs.google.com/spreadsheets/d/1YjCLmnRgs16C_qox25-zEn2T3OvqeFzBq4FprLyjTNg/edit?usp=sharing |
 
-> 핏로그는 진단, 처방, 용량 조언을 하지 않습니다. 사진은 분석에만 쓰고 저장하지 않습니다.
+> 핏로그는 진단, 처방, 용량 조언을 하지 않습니다. 사진은 Google Gemini API로 보내 분석만 하고 핏로그에는 저장하지 않습니다. 공개 시트에는 이름 없이 무작위 쿠키 id로 기록하고, 이메일은 가려서(`he****@naver.com`) 남깁니다.
 
 ---
 
@@ -136,6 +136,7 @@ node tools/test_rules.js     # 추천 규칙: 위험 증상 중단, 증상별 �
 | `GEMINI_API_KEY` | 예 | Google AI Studio에서 발급한 키. 브라우저에는 노출되지 않음 |
 | `GEMINI_MODEL` | 아니요 | 기본값 `gemini-3.8-flash` |
 | `SHEET_URL` | 아니요 | 비우면 Apps Script가 붙어 있는 시트를 씀 |
+| `PRIVATE_SHEET_ID` | 자동 | `setupSheets`가 내 드라이브에 만든 비공개 시트 「핏로그 이메일 (비공개)」의 id. 이메일 원본은 여기에만 저장 |
 
 남용을 막기 위해 분석은 사용자(쿠키 id)당 시간당 30회, 전체 하루 500회로 제한합니다(`Code.gs` 위쪽 상수).
 
@@ -173,7 +174,7 @@ curl -L -H "Content-Type: text/plain" -d '{"action":"insert","table":"events","d
 | 탭 | 열 | 무엇 |
 | --- | --- | --- |
 | `visitors` | id, landingUrl, ip, referer, time_stamp, utm, device | 소개 페이지 방문 (중간발표) |
-| `tab_final` | id, email, advice | 이메일 (중간: 출시 알림, 기말: 주간 리포트 신청) |
+| `tab_final` | id, email, advice | 이메일 (중간: 출시 알림, 기말: 주간 리포트 신청). 공개 시트라 가린 주소만 남김 |
 | `users` | id, server_time, weight, dose_date, drug, dose, goal_g, utm, device | 시작하기 |
 | `meals` | id, server_time, source, items, protein_g, kcal, ai_ms, edited | 식사 기록 (사진은 저장하지 않음) |
 | `symptoms` | id, server_time, symptom, days_since_dose, remaining_g, recommended | 추천 요청 |

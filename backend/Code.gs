@@ -15,7 +15,9 @@
  *
  * 처음 한 번: setupSheets 실행 → 탭과 1행 헤더 생성, foods 탭 채움
  * 코드를 고친 뒤에는 [배포 → 배포 관리 → 편집 → 새 버전]으로 다시 배포해야 반영된다.
- * 사진은 분석에만 쓰고 어디에도 저장하지 않는다.
+ * 사진은 Gemini로 보내 분석만 하고 어디에도 저장하지 않는다.
+ * 공개 시트의 tab_final에는 이메일을 가려서(he****@naver.com) 남기고, 원래 주소는
+ * setupSheets가 만든 비공개 시트(스크립트 속성 PRIVATE_SHEET_ID)에만 남긴다.
  */
 
 var DEFAULT_MODEL = "gemini-3.8-flash";
@@ -56,6 +58,14 @@ function setupSheets() {
   }
   var first = db.getSheetByName("시트1") || db.getSheetByName("Sheet1");
   if (first && first.getLastRow() === 0 && db.getSheets().length > 1) db.deleteSheet(first);
+
+  // 이메일 원본을 둘 비공개 시트 (내 드라이브에 만들어지며 공유하지 않음)
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty("PRIVATE_SHEET_ID")) {
+    var priv = SpreadsheetApp.create("핏로그 이메일 (비공개)");
+    priv.getSheets()[0].setName("emails").appendRow(["id", "server_time", "email", "advice"]);
+    props.setProperty("PRIVATE_SHEET_ID", priv.getId());
+  }
 }
 
 /* Gemini 연결 확인용: 편집기에서 실행하면 로그에 결과가 찍힌다 */
@@ -254,6 +264,7 @@ function insertRow_(tableName, data) {
   if (!sheet) return { ok: false, error: "no_table" };
   var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
   data = data || {};
+  if (tableName === "tab_final") data = protectEmail_(data);
   var row = headers.map(function (h) {
     if (h === "server_time") return new Date();
     var v = data[h];
@@ -279,6 +290,7 @@ function Insert(request, table) {
   var data = JSON.parse(request.parameter.data);
   var result = {};
   try {
+    if (table.getName() === "tab_final") data = protectEmail_(data);
     table.appendRow(prepareRow(data, headers));
     result.success = true;
     result.data = data;
@@ -385,6 +397,25 @@ function allow_(id) {
   cache.put(uKey, String(u + 1), 3600);
   cache.put(dKey, String(d + 1), 21600);
   return true;
+}
+
+/* 이메일 원본은 비공개 시트에만 두고, 공개 시트에는 가린 주소를 넘긴다 */
+function protectEmail_(data) {
+  var email = String(data.email || "").trim();
+  var id = PropertiesService.getScriptProperties().getProperty("PRIVATE_SHEET_ID");
+  if (email && id) {
+    SpreadsheetApp.openById(id).getSheetByName("emails").appendRow([String(data.id || ""), new Date(), email, String(data.advice || "")]);
+  }
+  var copy = {};
+  for (var k in data) copy[k] = data[k];
+  copy.email = maskEmail_(email);
+  return copy;
+}
+
+function maskEmail_(email) {
+  var at = email.indexOf("@");
+  if (at < 1) return email ? "****" : "";
+  return email.slice(0, Math.min(2, at)) + "****" + email.slice(at);
 }
 
 function stripFence_(s) {

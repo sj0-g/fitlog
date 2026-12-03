@@ -13,6 +13,7 @@ function makeSheet(name) {
   const rows = [];
   return {
     name, rows,
+    getName: () => name,
     getLastRow: () => rows.length,
     getLastColumn: () => (rows[0] ? rows[0].length : 0),
     getRange: (r, c, nr, nc) => ({
@@ -35,12 +36,14 @@ function makeEnv({ key = "test-key", gemini }) {
     deleteSheet: (s) => delete sheets[s.name],
   };
   const props = { GEMINI_API_KEY: key };
+  const priv = { emails: makeSheet("emails") };
+  const privSs = { getSheets: () => [{ setName: () => priv.emails }], getId: () => "PRIV", getSheetByName: (n) => priv[n] };
   const cache = {};
   const calls = [];
   const ctx = {
     console,
-    SpreadsheetApp: { getActiveSpreadsheet: () => ss, openByUrl: () => ss },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ss, openByUrl: () => ss, create: () => privSs, openById: (id) => (id === "PRIV" ? privSs : null) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => (props[k] = v) }) },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => (cache[k] = v) }) },
     Utilities: { formatDate: () => "2026120214" },
     ContentService: {
@@ -58,7 +61,7 @@ function makeEnv({ key = "test-key", gemini }) {
   };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
-  return { ctx, sheets, calls };
+  return { ctx, sheets, calls, priv, props };
 }
 
 const post = (ctx, body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).text);
@@ -162,6 +165,21 @@ const geminiText = (obj) => ({ code: 200, body: { candidates: [{ content: { part
   const r = post(ctx, { action: "phrase", id: "A", symptom: "메스꺼움", remaining: 38, items: [{ name: "그릭요거트", amount: "150g", protein: 13 }] });
   assert.strictEqual(r.ok, true);
   console.log("ok phrase:", r.text);
+}
+
+// 8) 이메일: 공개 시트에는 가린 주소, 원본은 비공개 시트에만
+{
+  const { ctx, sheets, priv, props } = makeEnv({ gemini: () => geminiText({}) });
+  ctx.setupSheets();
+  assert.strictEqual(props.PRIVATE_SHEET_ID, "PRIV");
+  post(ctx, { action: "insert", table: "tab_final", data: { id: "A", email: "hello@naver.com", advice: "x" } });
+  ctx.doGet({ parameter: { action: "insert", table: "tab_final", data: JSON.stringify({ id: "B", email: "ab@gmail.com", advice: "" }) }, parameters: {} });
+  const pub = JSON.stringify(sheets.tab_final.rows);
+  assert(pub.includes("he****@naver.com") && pub.includes("ab****@gmail.com"), pub);
+  assert(!pub.includes("hello@") && !pub.includes("ab@gmail"), "공개 시트에 원본 이메일");
+  assert.strictEqual(priv.emails.rows.length, 3);
+  assert.strictEqual(priv.emails.rows[1][2], "hello@naver.com");
+  console.log("ok email masking", sheets.tab_final.rows.slice(1).map((r) => r[1]).join(", "));
 }
 
 console.log("백엔드 점검 통과");
