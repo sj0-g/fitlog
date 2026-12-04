@@ -254,5 +254,5 @@ python tools/build_foods.py --raw raw
 - 영양값: 식품의약품안전처 「전국통합식품영양성분정보(음식·원재료성식품·가공식품) 표준데이터」, 공공데이터포털 (기준일 2026-11-25)
 - 증상 정보: 식품의약품안전처 위고비프리필드펜 허가사항
 - 소개 페이지 사진: Unsplash 무료 사진, 마운자로 펜 사진은 Wikimedia Commons(CC BY-SA, 페이지 바닥글에 출처)
-- 예시 식사 사진(`site/img/sample/`, 4:3으로 자르고 줄임, 화면에 출처 표기): [고등어구이 백반](https://commons.wikimedia.org/wiki/File:Korean_cuisine-Godeungeo_gui-01.jpg) david&alina, CC BY-SA 2.0 · [순두부찌개](https://commons.wikimedia.org/wiki/File:Korean.cuisine-Sundubu_jjigae-01.jpg) avlxyz, CC BY-SA 2.0 · [달걀말이](https://commons.wikimedia.org/wiki/File:Gyeran-mari.jpg) Hyeon-Jeong Suk, CC BY 2.0
+- 예시 식사 사진(`site/img/sample/`): 이미지 생성 모델(GPT Image 2.6)로 만든 예시 이미지 3장(고등어구이 집밥, 순두부찌개와 밥, 달걀·요거트 아침). 실제 사용자 사진이 아니며 화면에 '예시 사진'으로 표시합니다. 담긴 음식과 양은 `site/js/app.js`의 `SAMPLES`에 적혀 있고, 단백질은 식약처 DB로 계산합니다.
 - 위고비·마운자로는 설명을 위해 쓴 제품명이며, 핏로그는 제약사와 관계가 없습니다

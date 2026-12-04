@@ -20,31 +20,30 @@
   var EATEN = [{ v: 1, t: "전부" }, { v: 0.75, t: "3/4" }, { v: 0.5, t: "절반" }, { v: 0.25, t: "1/4" }];
   var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
-  // 예시 사진 (B그룹, 아직 기록이 없는 사람에게만). 단백질은 실제 사진과 똑같이 식약처 DB로 계산한다.
-  // 사진: Wikimedia Commons. 라이선스 표기는 credit, 원본 주소는 page
+  // 예시 사진 (B그룹: 시작 화면과 기록이 없는 홈). 단백질은 실제 사진과 똑같이 식약처 DB로 계산한다.
+  // 사진은 이미지 생성 모델로 만든 예시 이미지이며 화면에 '예시 사진'으로 표시한다 (기말/예시사진_프롬프트.md)
   var SAMPLES = [
-    { id: "s1", src: "img/sample/s1.jpg", title: "고등어구이 백반",
-      credit: "사진: david&alina · CC BY-SA 2.0 · Wikimedia Commons",
-      page: "https://commons.wikimedia.org/wiki/File:Korean_cuisine-Godeungeo_gui-01.jpg",
+    { id: "s1", src: "img/sample/s1.jpg", title: "고등어구이 집밥",
       items: [
-        { name: "고등어구이", label: "고등어 구이 한 마리", grams: 150, eaten: 1 },
-        { name: "쌀밥", label: "공깃밥", grams: 210, eaten: 0.5 },
-        { name: "두부 된장국", label: "된장국", grams: 250, eaten: 0.5 },
-        { name: "시금치나물", label: "나물 반찬", grams: 50, eaten: 1 },
+        { name: "고등어구이", label: "고등어구이 한 토막", grams: 150, eaten: 1 },
+        { name: "잡곡밥", label: "잡곡밥 한 공기", grams: 210, eaten: 0.5 },
+        { name: "두부 된장국", label: "두부 된장국", grams: 250, eaten: 0.5 },
+        { name: "시금치나물", label: "시금치나물", grams: 50, eaten: 1 },
         { name: "배추김치", label: "배추김치", grams: 40, eaten: 1 }
       ] },
     { id: "s2", src: "img/sample/s2.jpg", title: "순두부찌개와 밥",
-      credit: "사진: avlxyz · CC BY-SA 2.0 · Wikimedia Commons",
-      page: "https://commons.wikimedia.org/wiki/File:Korean.cuisine-Sundubu_jjigae-01.jpg",
       items: [
         { name: "순두부찌개", label: "순두부찌개 한 뚝배기", grams: 400, eaten: 0.75 },
-        { name: "쌀밥", label: "공깃밥", grams: 210, eaten: 0.5 }
+        { name: "쌀밥", label: "공깃밥", grams: 210, eaten: 0.5 },
+        { name: "콩나물무침", label: "콩나물무침", grams: 50, eaten: 1 },
+        { name: "배추김치", label: "배추김치", grams: 40, eaten: 1 }
       ] },
-    { id: "s3", src: "img/sample/s3.jpg", title: "김 달걀말이",
-      credit: "사진: Hyeon-Jeong Suk · CC BY 2.0 · Wikimedia Commons",
-      page: "https://commons.wikimedia.org/wiki/File:Gyeran-mari.jpg",
+    { id: "s3", src: "img/sample/s3.jpg", title: "달걀·요거트 아침",
       items: [
-        { name: "달걀말이", label: "김 달걀말이 네 조각", grams: 120, eaten: 1 }
+        { name: "삶은 달걀", label: "삶은 달걀 2개", grams: 100, eaten: 1 },
+        { name: "그릭요거트", label: "그릭요거트 한 그릇", grams: 100, eaten: 1 },
+        { name: "두유", label: "두유 한 컵", grams: 190, eaten: 1 },
+        { name: "바나나", label: "바나나 반 개", grams: 60, eaten: 1 }
       ] }
   ];
 
