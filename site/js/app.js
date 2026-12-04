@@ -361,7 +361,7 @@
     $("#btn-next").addEventListener("click", function () { openSymptom(); });
     $("#meal-list").addEventListener("click", function (e) {
       var s = e.target.closest("[data-sample]");
-      if (s) { startSample(s.getAttribute("data-sample")); return; }
+      if (s) { startSample(s.getAttribute("data-sample"), "home"); return; }
       var b = e.target.closest("[data-del]");
       if (!b || !window.confirm("이 식사 기록을 지울까요?")) return;
       var id = b.getAttribute("data-del");
@@ -373,7 +373,11 @@
       show("onboard");
       renderOnboard();
     });
-    $("#btn-back").addEventListener("click", goHome);
+    $("#btn-back").addEventListener("click", function () {
+      clearReveal();
+      if (state.profile) goHome();
+      else show("onboard");
+    });
     $("#btn-home").addEventListener("click", goHome);
   }
 
@@ -396,40 +400,107 @@
     $("#btn-save").disabled = which !== "result" || !canSave();
   }
   function setSampleUi(s) {
-    $("#btn-save").textContent = s ? "내 식사 사진 올리기" : "기록하기";
-    $("#an-credit").hidden = !s;
-    if (s) {
-      $("#an-credit").innerHTML = '<a href="' + esc(s.page) + '" target="_blank" rel="noopener">' + esc(s.credit) + "</a>";
+    $("#btn-save").textContent = s ? (state.profile ? "내 식사 사진 올리기" : "나도 해 보기") : "기록하기";
+    $("#btn-sample-next").hidden = !s;
+    $("#an-dock").classList.toggle("two", !!s);
+    $("#photo-badge").hidden = !s;
+    $("#an-credit").hidden = !(s && s.credit);
+    if (s && s.credit) {
+      $("#an-credit").innerHTML = s.page ? '<a href="' + esc(s.page) + '" target="_blank" rel="noopener">' + esc(s.credit) + "</a>" : esc(s.credit);
+    }
+    if (!s) {
+      clearReveal();
+      $("#an-demo").hidden = true;
     }
   }
 
   /* ---------- 예시 사진 (B그룹) ---------- */
   function showSamples() { return AB === "B" && state.meals.length === 0; }
+  function sampleButtons() {
+    return SAMPLES.map(function (s) {
+      return '<button type="button" class="sample" data-sample="' + s.id + '"><img src="' + s.src + '" alt="' + esc(s.title) +
+        ' 예시 사진" loading="lazy"><span>' + esc(s.title) + "</span></button>";
+    }).join("");
+  }
   function sampleStrip() {
     return '<div class="samples"><p class="samples-head">지금 먹을 게 없다면 예시 사진으로 먼저 해 보세요</p><div class="sample-row">' +
-      SAMPLES.map(function (s) {
-        return '<button type="button" class="sample" data-sample="' + s.id + '"><img src="' + s.src + '" alt="' + esc(s.title) +
-          ' 예시 사진" loading="lazy"><span>' + esc(s.title) + "</span></button>";
-      }).join("") + "</div></div>";
+      sampleButtons() + "</div></div>";
   }
-  function startSample(id) {
+  // 예시는 미리 계산한 결과지만, 실제 분석과 같은 순서(사진 훑기 → 단계 → 음식이 하나씩 → 숫자)로 보여 준다
+  var CALM = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var revealTimers = [];
+  function later(fn, ms) { revealTimers.push(setTimeout(fn, CALM ? 0 : ms)); }
+  function clearReveal() {
+    revealTimers.forEach(clearTimeout);
+    revealTimers = [];
+    $("#photo-box").classList.remove("scanning");
+  }
+  function startSample(id, from) {
     var s = SAMPLES.filter(function (x) { return x.id === id; })[0];
     if (!s) return;
+    clearReveal();
     if (draft && draft.photoUrl) URL.revokeObjectURL(draft.photoUrl);
     draft = {
-      source: "sample", sample: s.id, photoUrl: null, edited: false, ms: null,
+      source: "sample", sample: s.id, from: from || "home", photoUrl: null, edited: false, ms: null,
       items: s.items.map(function (it) { return { name: it.name, label: it.label, grams: it.grams, eaten: it.eaten }; })
     };
     $("#photo-img").src = s.src;
     $("#photo-box").hidden = false;
-    $("#an-steps").hidden = true;
+    $("#an-steps").hidden = false;
     $("#an-title").textContent = "예시 식사 단백질";
-    $("#an-desc").textContent = "미리 계산해 둔 예시예요. 양이나 먹은 비율을 바꿔 보세요. 내 식사 사진을 올리면 AI가 음식을 찾아 같은 방식으로 계산해요.";
+    $("#an-desc").textContent = "예시 사진으로 분석 과정을 보여 드려요.";
     setSampleUi(s);
     show("analyze");
-    renderDraft();
-    anState("result");
-    track("sample_view", s.id);
+    track("sample_view", s.id + "@" + draft.from);
+
+    $("#an-total").textContent = "0";
+    anState("loading");
+    setStep(0);
+    $("#photo-box").classList.add("scanning");
+    later(function () { setStep(1); }, 550);
+    later(function () { setStep(2); }, 1150);
+    later(function () {
+      $("#photo-box").classList.remove("scanning");
+      setStep(3);
+      $("#an-desc").textContent = "미리 계산해 둔 예시예요. 양이나 먹은 비율을 바꿔 보세요. 내 식사 사진을 올리면 AI가 음식을 찾아 같은 방식으로 계산해요.";
+      renderDraft(true);
+      anState("result");
+    }, 1700);
+  }
+  function nextSample() {
+    var i = SAMPLES.map(function (x) { return x.id; }).indexOf(draft && draft.sample);
+    startSample(SAMPLES[(i + 1) % SAMPLES.length].id, draft ? draft.from : "home");
+  }
+  // 예시 결과 아래: 이 식사 뒤 남은 단백질과 다음 끼니 추천 (두 번째 코어 기능 미리 보기)
+  function renderDemoRec(total, delay) {
+    var box = $("#an-demo");
+    if (!draft || draft.source !== "sample" || !FOODS.length) { box.hidden = true; return; }
+    var p = state.profile;
+    var goal = p ? p.goal : 80;
+    var d = p ? doseDays() : 2;
+    var left = Math.max(0, Math.round(goal - total));
+    var pct = Math.min(100, Math.round(total / goal * 100));
+    var res = R.recommend(FOODS, {
+      remaining: left, symptom: "nausea", daysSinceDose: d,
+      eatenToday: draft.items.map(function (it) { return it.name; })
+    });
+    var html = '<div class="card demo-rec' + (delay != null ? " pop" : "") + '"' + (delay != null ? ' style="animation-delay:' + delay + 'ms"' : "") + ">" +
+      '<span class="k">다음 끼니 추천 · 예시</span>' +
+      '<p class="demo-assume">' + (p ? "내 목표 " : "하루 목표 ") + goal + "g · 투여 " + d + "일째 · 메스꺼운 날이라면</p>" +
+      '<div class="demo-meter"><i style="width:' + (delay != null ? 0 : pct) + '%" data-w="' + pct + '"></i></div>' +
+      '<p class="demo-left">이 식사로 목표의 <b>' + pct + "%</b>를 채우고, <b>" + left + "g</b>이 남아요</p>";
+    if (res.done) {
+      html += '<p class="demo-left">이 식사로 오늘 목표를 채웠어요</p>';
+    } else {
+      html += res.items.map(function (it) {
+        return '<div class="demo-item"><div><span class="nm">' + esc(it.food.name) + "</span> <em>" + it.grams + "g</em>" +
+          (it.reasons.length ? '<div class="tags">' + it.reasons.slice(0, 2).map(function (t) { return '<span class="tag">' + esc(t) + "</span>"; }).join("") + "</div>" : "") +
+          '</div><span class="pv">' + fmt(it.protein) + "g</span></div>";
+      }).join("");
+    }
+    box.innerHTML = html + "</div>";
+    box.hidden = false;
+    if (delay != null) later(function () { var bar = box.querySelector(".demo-meter i"); if (bar) bar.style.width = bar.getAttribute("data-w") + "%"; }, delay + 250);
   }
 
   function startAnalyze(file) {
@@ -535,9 +606,11 @@
     renderDraft();
     anState("result");
   }
-  function renderDraft() {
+  function renderDraft(reveal) {
     var total = 0;
-    $("#an-items").innerHTML = draft.items.length ? draft.items.map(function (it, i) {
+    var list = $("#an-items");
+    list.classList.toggle("reveal", !!reveal);
+    list.innerHTML = draft.items.length ? draft.items.map(function (it, i) {
       var f = BY_NAME[it.name];
       var p = itemProtein(it);
       total += p;
@@ -545,9 +618,9 @@
         var on = Math.abs(e.v - it.eaten) < 0.13;
         return '<button type="button" data-eat="' + e.v + '"' + (on ? ' class="on"' : "") + ">" + e.t + "</button>";
       }).join("");
-      return '<div class="item" data-i="' + i + '">' +
+      return '<div class="item" data-i="' + i + '"' + (reveal ? ' style="animation-delay:' + (i * 140) + 'ms"' : "") + ">" +
         '<div class="item-top"><button type="button" class="item-name' + (f ? "" : " unknown") + '" data-act="rename">' +
-        esc(f ? it.name : "음식 고르기") + '</button><span class="val">' + fmt(p) + 'g</span>' +
+        esc(f ? it.name : "음식 고르기") + '</button><span class="val"><span class="num">' + (reveal ? "0" : fmt(p)) + "</span>g</span>" +
         '<button type="button" class="del" data-act="remove" aria-label="빼기"><svg><use href="#i-close"/></svg></button></div>' +
         (it.label ? '<div class="item-label">사진 속: ' + esc(it.label) + (f ? "" : " · 목록에 없어 직접 골라 주세요") + "</div>" : "") +
         '<div class="item-ctrl"><span class="qty"><button type="button" data-act="minus" aria-label="10g 줄이기"><svg><use href="#i-minus"/></svg></button>' +
@@ -555,7 +628,24 @@
         '<button type="button" data-act="plus" aria-label="10g 늘리기"><svg><use href="#i-plus"/></svg></button></span>' +
         '<span class="seg" role="group" aria-label="먹은 비율">' + seg + "</span></div></div>";
     }).join("") : '<div class="empty"><svg><use href="#i-bowl"/></svg><strong>고른 음식이 없어요</strong><p>아래에서 음식을 추가해 주세요</p></div>';
-    roll($("#an-total"), r1(total), true);
+    if (reveal) {
+      // 음식이 하나씩 나타나며 숫자가 0에서 올라가고, 마지막에 합계와 추천 카드가 따라 나온다
+      $$("#an-items .item").forEach(function (row, i) {
+        var it = draft.items[i];
+        later(function () { roll(row.querySelector(".num"), itemProtein(it), true); }, i * 140 + 120);
+      });
+      var after = draft.items.length * 140 + 200;
+      later(function () {
+        roll($("#an-total"), r1(total), true);
+        var b = $("#an-title").parentNode.querySelector(".brand");
+        if (b) { b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); }
+      }, after);
+      later(function () { list.classList.remove("reveal"); }, after + 700);
+      renderDemoRec(r1(total), after + 350);
+    } else {
+      roll($("#an-total"), r1(total), true);
+      renderDemoRec(r1(total), null);
+    }
     $("#btn-save").disabled = !canSave();
   }
   function bindAnalyze() {
@@ -591,11 +681,17 @@
       renderDraft();
     });
     $("#btn-add-food").addEventListener("click", function () { openSheet(addFood); });
+    $("#btn-sample-next").addEventListener("click", nextSample);
     $("#btn-retry").addEventListener("click", runAnalyze);
     $("#btn-to-manual").addEventListener("click", function () { startManual(true); });
     $("#btn-save").addEventListener("click", function () {
       if (draft && draft.source === "sample") {
-        track("sample_cta", draft.sample);
+        track("sample_cta", draft.sample + "@" + draft.from);
+        if (!state.profile) {   // 시작 화면에서 본 예시 → 입력 화면으로
+          clearReveal();
+          show("onboard");
+          return;
+        }
         $("#photo-input").click();
         return;
       }
@@ -878,6 +974,14 @@
       FOODS.forEach(function (f) { BY_NAME[f.name] = f; });
       if (window.Fuse) {
         fuse = new Fuse(FOODS, { keys: [{ name: "name", weight: 2 }, { name: "aliases", weight: 1 }], threshold: 0.4, ignoreLocation: true });
+      }
+      if (AB === "B") {
+        $("#demo-row").innerHTML = sampleButtons();
+        $("#demo-card").hidden = false;
+        $("#demo-row").addEventListener("click", function (e) {
+          var b = e.target.closest("[data-sample]");
+          if (b) startSample(b.getAttribute("data-sample"), "onboard");
+        });
       }
       if (state.profile) goHome();
       else { show("onboard"); renderOnboard(); }

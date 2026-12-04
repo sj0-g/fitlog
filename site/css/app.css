@@ -179,7 +179,37 @@ svg { width: 20px; height: 20px; flex: none; }
 
 /* ---------- 분석 ---------- */
 .photo { border-radius: var(--r-card); overflow: hidden; background: var(--g200); aspect-ratio: 4 / 3; margin: 4px 0 12px; }
-.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo img { width: 100%; height: 100%; object-fit: cover; display: block; transition: filter .3s; }
+
+/* 예시 연출: 사진을 훑는 빛, 음식이 하나씩, 숫자 튀어 오름 */
+.photo { position: relative; }
+.photo-badge { position: absolute; left: 12px; top: 12px; background: rgba(25, 31, 40, .72); color: #fff; font-size: 12px; font-weight: 700; padding: 5px 9px; border-radius: 8px; }
+.photo .scan { position: absolute; left: 0; right: 0; top: 0; height: 38%; pointer-events: none; opacity: 0; transform: translateY(-100%);
+  background: linear-gradient(180deg, rgba(15, 138, 108, 0), rgba(15, 138, 108, .26) 82%, rgba(255, 255, 255, .95) 98%, rgba(255, 255, 255, 0)); }
+.photo.scanning .scan { opacity: 1; animation: scan 1.15s cubic-bezier(.45, 0, .55, 1) infinite; }
+.photo.scanning img { filter: saturate(.8) brightness(.9); }
+@keyframes scan { from { transform: translateY(-100%); } to { transform: translateY(265%); } }
+#an-items.reveal .item { animation: itemIn .42s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes itemIn { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+.brand.pop { display: inline-block; animation: pop .45s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
+
+.demo-card .demo-lead { font-size: 14px; color: var(--g700); margin: 4px 0 12px; }
+#an-demo { margin-top: 16px; }
+.demo-rec.pop { animation: itemIn .45s cubic-bezier(.2, .8, .2, 1) both; }
+.demo-assume { font-size: 13px; color: var(--g500); margin-top: 4px; }
+.demo-meter { height: 8px; border-radius: 4px; background: var(--g100); overflow: hidden; margin: 12px 0 8px; }
+.demo-meter i { display: block; height: 100%; background: var(--brand); border-radius: 4px; transition: width .7s cubic-bezier(.2, .8, .2, 1); }
+.demo-left { font-size: 14px; color: var(--g700); margin-bottom: 4px; }
+.demo-left b { color: var(--ink); }
+.demo-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 0; }
+.demo-item + .demo-item { border-top: 1px solid var(--g100); }
+.demo-item .nm { font-weight: 700; font-size: 15px; }
+.demo-item em { font-style: normal; font-size: 13px; color: var(--g500); }
+.demo-item .tags { margin-top: 6px; }
+.demo-item .pv { font-weight: 800; font-size: 15px; color: var(--brand); white-space: nowrap; }
+.dock.two { display: flex; gap: 8px; }
+.dock.two .btn.ghost { flex: 0 0 34%; }
 .progress-steps { list-style: none; display: flex; gap: 6px; margin-bottom: 16px; }
 .progress-steps li { flex: 1; font-size: 12px; font-weight: 700; color: var(--g400); padding-top: 8px; border-top: 3px solid var(--g200); transition: color .2s, border-color .2s; }
 .progress-steps li.on { color: var(--brand); border-color: var(--brand); }

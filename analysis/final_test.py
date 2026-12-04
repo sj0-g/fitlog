@@ -218,11 +218,9 @@ def sample_ab(ev, ids, say):
         xa, xb = len(has(key, groups["A"])), len(has(key, groups["B"]))
         arms["A"][key], arms["B"][key] = xa, xb
         t = two_prop(xa, len(groups["A"]), xb, len(groups["B"]))
-        line = f"- {label}: A {xa}/{len(groups['A'])} = {t['p1']:.1%}, B {xb}/{len(groups['B'])} = {t['p2']:.1%}"
-        if key != "onboard_done":
-            line += f" → Z = {t['z']:.3f}, p = {t['p_greater']:.4f}, Fisher p = {t['fisher_greater']:.4f} (H1: B > A)"
-        say(line)
-    say("- 주의: 예시 사진은 홈 화면(시작하기 이후)에서만 보이므로, 그룹 간 차이는 '시작하기' 이후 단계에서 나타나야 한다.")
+        say(f"- {label}: A {xa}/{len(groups['A'])} = {t['p1']:.1%}, B {xb}/{len(groups['B'])} = {t['p2']:.1%}"
+            f" → Z = {t['z']:.3f}, p = {t['p_greater']:.4f}, Fisher p = {t['fisher_greater']:.4f} (H1: B > A)")
+    say("- B는 시작 화면(입력 전)과 기록이 없는 홈 화면에서 예시를 볼 수 있다. sample_view 값의 @onboard·@home으로 어디서 봤는지 나뉜다.")
     say("- 해석: 그룹별 표본이 작으면 검정력이 낮아 '차이 없음'을 '효과 없음'으로 읽으면 안 된다.")
     return arms
 

@@ -57,6 +57,13 @@
         <h2 class="title">위고비 맞은 뒤,<br>단백질부터 챙겨요</h2>
         <p class="desc">식사 사진 한 장이면 단백질을 계산하고, 몸 상태에 맞춰 다음 끼니를 골라 드려요. 가입은 필요 없어요.</p>
 
+        <!-- 예시 체험 (B그룹) -->
+        <div class="card demo-card" id="demo-card" hidden>
+          <span class="k">입력하기 전에 예시로 먼저 볼까요?</span>
+          <p class="demo-lead">사진 한 장이 단백질 숫자와 다음 끼니 추천이 되는 과정을 보여 드려요</p>
+          <div class="sample-row" id="demo-row"></div>
+        </div>
+
         <div class="card form">
           <label class="field">
             <span class="k">체중</span>
@@ -132,7 +139,7 @@
     <!-- 분석·확인 -->
     <section class="view" data-view="analyze">
       <div class="body">
-        <div class="photo" id="photo-box"><img id="photo-img" alt="올린 식사 사진"></div>
+        <div class="photo" id="photo-box"><img id="photo-img" alt="올린 식사 사진"><span class="photo-badge" id="photo-badge" hidden>예시 사진</span><i class="scan" aria-hidden="true"></i></div>
         <p class="credit" id="an-credit" hidden></p>
         <ol class="progress-steps" id="an-steps">
           <li data-step="0">사진 보내기</li><li data-step="1">음식 찾기</li><li data-step="2">단백질 계산</li>
@@ -163,9 +170,11 @@
           <div class="card list" id="an-items"></div>
           <button class="add-row" id="btn-add-food"><svg><use href="#i-plus"/></svg>음식 추가</button>
           <p class="fine-in">단백질 = 식약처 데이터의 100g당 단백질 × 담긴 양 × 먹은 비율</p>
+          <div id="an-demo" hidden></div>
         </div>
       </div>
-      <div class="dock">
+      <div class="dock" id="an-dock">
+        <button class="btn ghost" id="btn-sample-next" hidden>다른 예시</button>
         <button class="btn" id="btn-save" disabled>기록하기</button>
       </div>
     </section>
