@@ -7,7 +7,13 @@
   H0: p = X   H1: p < X   (수업 노트북과 같은 왼쪽 단측. 오른쪽 단측도 함께 출력)
   n·X >= 10 이면 1-표본 비율 Z검정, 아니면 Exact Binomial 검정을 주 결과로 쓴다.
 
-보조 분석 (A/B): 이메일 전환율 중간(신청만 요구) vs 기말(써 본 뒤 리포트 신청)
+무작위 A/B: 예시 사진 (콜드 스타트)
+  처음 온 방문자를 쿠키로 A(빈 화면 그대로) / B(예시 사진 3장)에 반씩 무작위 배정 (events.variant).
+  H1: B의 '내 사진 분석 확인'·'내 식사 기록' 비율이 A보다 높다. 2-표본 비율 Z검정 + Fisher 정확 검정(오른쪽 단측).
+  예시 결과는 analyze_ok로 세지 않고 sample_view로 따로 남기므로 주 가설 지표는 오염되지 않는다.
+  ?ab=A|B 로 강제 지정한 기록(variant 끝 !)은 뺀다.
+
+보조 분석: 이메일 전환율 중간(신청만 요구) vs 기말(써 본 뒤 리포트 신청)
   2-표본 비율 Z검정(합동 비율) + Fisher 정확 검정. 무작위 배정이 아니라는 한계를 같이 적는다.
 
 사용법
@@ -72,6 +78,8 @@ def proportion_test(x, n, p0):
 
 
 def two_prop(x1, n1, x2, n2):
+    if n1 == 0 or n2 == 0:
+        return {"p1": float("nan"), "p2": float("nan"), "z": float("nan"), "p_greater": float("nan"), "fisher_greater": float("nan")}
     p1, p2 = x1 / n1, x2 / n2
     pool = (x1 + x2) / (n1 + n2)
     se = np.sqrt(pool * (1 - pool) * (1 / n1 + 1 / n2))
@@ -155,10 +163,12 @@ def main():
     say(f"- 참고(오른쪽 단측 H1: p > {args.p0}): Exact p-value = {t['exact_greater']:.4f}" +
         (" → 기준 초과를 통계적으로 입증" if t["exact_greater"] < args.alpha else ""))
 
+    arms = sample_ab(ev, promo_ids, say)
+
     xe = len(ids_with("email"))
     ab = two_prop(args.mid_x, args.mid_n, xe, n)
     say()
-    say("## 보조 분석 (A/B): 이메일 전환 중간 vs 기말")
+    say("## 보조 분석: 이메일 전환 중간 vs 기말 (비무작위 비교)")
     say(f"- 중간(신청만 요구): {args.mid_x}/{args.mid_n} = {ab['p1']:.1%}")
     say(f"- 기말(써 본 뒤 리포트 신청): {xe}/{n} = {ab['p2']:.1%}")
     say(f"- 2-표본 비율 Z검정 (H1: 기말 > 중간): Z = {ab['z']:.3f}, p-value = {ab['p_greater']:.4f}")
@@ -172,6 +182,71 @@ def main():
             f.write(text + "\n")
     if args.fig:
         draw(funnel, args.fig, (args.mid_x, args.mid_n), (xe, n))
+        if arms:
+            draw_ab(arms, args.fig)
+
+
+AB_METRICS = [("onboard_done", "시작하기"), ("analyze_ok", "내 사진 분석 확인"), ("meal_saved", "내 식사 기록")]
+
+
+def sample_ab(ev, ids, say):
+    """예시 사진 무작위 A/B. 반환: {"A": {...}, "B": {...}} 또는 None"""
+    say()
+    say("## 무작위 A/B: 예시 사진 (A 빈 화면 / B 예시 사진 3장)")
+    if "variant" not in ev.columns:
+        say("- events 탭에 variant 열이 없어 건너뜀 (setupSheets 다시 실행 필요)")
+        return None
+    ev = ev[ev["id"].isin(ids)]
+    forced = set(ev[ev["variant"].str.endswith("!")]["id"])
+    v = ev[ev["variant"].isin(["A", "B"]) & ~ev["id"].isin(forced)].groupby("id")["variant"].first()
+    groups = {k: set(v[v == k].index) for k in ("A", "B")}
+    say(f"- 배정: A {len(groups['A'])}명, B {len(groups['B'])}명 (?ab 강제 지정 {len(forced)}명 제외)")
+    if not groups["A"] or not groups["B"]:
+        say("- 한쪽 그룹이 비어 있어 검정하지 않음")
+        return None
+
+    def has(event, g):
+        return set(ev[(ev["event"] == event) & ev["id"].isin(g)]["id"])
+
+    tried = has("sample_view", groups["B"])
+    cta = has("sample_cta", groups["B"])
+    say(f"- B에서 예시 사진을 눌러 본 사람: {len(tried)}명 ({len(tried) / len(groups['B']):.1%}), "
+        f"예시 화면에서 '내 식사 사진 올리기'를 누른 사람: {len(cta)}명")
+    arms = {k: {"n": len(g)} for k, g in groups.items()}
+    for key, label in AB_METRICS:
+        xa, xb = len(has(key, groups["A"])), len(has(key, groups["B"]))
+        arms["A"][key], arms["B"][key] = xa, xb
+        t = two_prop(xa, len(groups["A"]), xb, len(groups["B"]))
+        line = f"- {label}: A {xa}/{len(groups['A'])} = {t['p1']:.1%}, B {xb}/{len(groups['B'])} = {t['p2']:.1%}"
+        if key != "onboard_done":
+            line += f" → Z = {t['z']:.3f}, p = {t['p_greater']:.4f}, Fisher p = {t['fisher_greater']:.4f} (H1: B > A)"
+        say(line)
+    say("- 주의: 예시 사진은 홈 화면(시작하기 이후)에서만 보이므로, 그룹 간 차이는 '시작하기' 이후 단계에서 나타나야 한다.")
+    say("- 해석: 그룹별 표본이 작으면 검정력이 낮아 '차이 없음'을 '효과 없음'으로 읽으면 안 된다.")
+    return arms
+
+
+def draw_ab(arms, folder):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    navy, gray = "#1f3a6b", "#c9ced6"
+    labels = [l for _, l in AB_METRICS]
+    x = np.arange(len(labels))
+    fig, ax = plt.subplots(figsize=(6.4, 3.4), dpi=200)
+    for i, (k, c, name) in enumerate([("A", gray, "A 빈 화면"), ("B", navy, "B 예시 사진")]):
+        rates = [arms[k][m] / arms[k]["n"] * 100 for m, _ in AB_METRICS]
+        bars = ax.bar(x + (i - 0.5) * 0.36, rates, 0.34, color=c, label=f"{name} (n={arms[k]['n']})")
+        for b, r in zip(bars, rates):
+            ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 1, f"{r:.0f}%", ha="center", fontsize=8)
+    ax.set_xticks(x, labels)
+    ax.set_ylabel("방문자 대비 비율(%)")
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(frameon=False, fontsize=8)
+    ax.set_title("예시 사진 무작위 A/B", loc="left", fontsize=11, fontweight="bold")
+    fig.tight_layout()
+    fig.savefig(os.path.join(folder, "sample_ab.png"))
+    plt.close(fig)
 
 
 def draw(funnel, folder, mid, fin):

@@ -154,6 +154,18 @@ svg { width: 20px; height: 20px; flex: none; }
 .empty svg, .state-ic { width: 44px; height: 44px; color: var(--g400); }
 .empty strong, .state strong { display: block; font-size: 16px; margin-top: 10px; }
 .empty p, .state p { font-size: 14px; color: var(--g500); margin-top: 4px; }
+.empty.short { padding: 20px 8px 16px; }
+
+/* 예시 사진 (B그룹) */
+.samples { border-top: 1px solid var(--g100); padding: 16px 0 16px; }
+.samples-head { font-size: 14px; font-weight: 700; color: var(--g700); margin-bottom: 10px; }
+.sample-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sample { display: block; text-align: left; }
+.sample img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; display: block; background: var(--g200); }
+.sample span { display: block; font-size: 13px; color: var(--g700); margin-top: 6px; line-height: 1.3; }
+.sample:active img { opacity: .8; }
+.credit { font-size: 11px; color: var(--g400); margin: -6px 2px 12px; text-align: right; }
+.credit a { color: inherit; text-decoration: none; }
 
 .next { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; margin-top: 4px; }
 .next span { flex: 1; }

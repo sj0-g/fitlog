@@ -18,6 +18,34 @@
   var EATEN = [{ v: 1, t: "전부" }, { v: 0.75, t: "3/4" }, { v: 0.5, t: "절반" }, { v: 0.25, t: "1/4" }];
   var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
+  // 예시 사진 (B그룹, 아직 기록이 없는 사람에게만). 단백질은 실제 사진과 똑같이 식약처 DB로 계산한다.
+  // 사진: Wikimedia Commons. 라이선스 표기는 credit, 원본 주소는 page
+  var SAMPLES = [
+    { id: "s1", src: "img/sample/s1.jpg", title: "고등어구이 백반",
+      credit: "사진: david&alina · CC BY-SA 2.0 · Wikimedia Commons",
+      page: "https://commons.wikimedia.org/wiki/File:Korean_cuisine-Godeungeo_gui-01.jpg",
+      items: [
+        { name: "고등어구이", label: "고등어 구이 한 마리", grams: 150, eaten: 1 },
+        { name: "쌀밥", label: "공깃밥", grams: 210, eaten: 0.5 },
+        { name: "두부 된장국", label: "된장국", grams: 250, eaten: 0.5 },
+        { name: "시금치나물", label: "나물 반찬", grams: 50, eaten: 1 },
+        { name: "배추김치", label: "배추김치", grams: 40, eaten: 1 }
+      ] },
+    { id: "s2", src: "img/sample/s2.jpg", title: "순두부찌개와 밥",
+      credit: "사진: avlxyz · CC BY-SA 2.0 · Wikimedia Commons",
+      page: "https://commons.wikimedia.org/wiki/File:Korean.cuisine-Sundubu_jjigae-01.jpg",
+      items: [
+        { name: "순두부찌개", label: "순두부찌개 한 뚝배기", grams: 400, eaten: 0.75 },
+        { name: "쌀밥", label: "공깃밥", grams: 210, eaten: 0.5 }
+      ] },
+    { id: "s3", src: "img/sample/s3.jpg", title: "김 달걀말이",
+      credit: "사진: Hyeon-Jeong Suk · CC BY 2.0 · Wikimedia Commons",
+      page: "https://commons.wikimedia.org/wiki/File:Gyeran-mari.jpg",
+      items: [
+        { name: "달걀말이", label: "김 달걀말이 네 조각", grams: 120, eaten: 1 }
+      ] }
+  ];
+
   var FOODS = [], BY_NAME = {}, fuse = null;
   var state = load();
   var draft = null;          // 확인 중인 식사
@@ -47,6 +75,16 @@
   var utm = qs.get("utm") || sGet("fitlog_utm") || "direct";
   sSet("fitlog_utm", utm);
   var device = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ? "mobile" : "desktop";
+
+  // 예시 사진 실험: 처음 온 방문자를 A(빈 화면 그대로) / B(예시 사진 3장)로 무작위 배정하고 쿠키로 유지한다.
+  // ?ab=A, ?ab=B 는 시연·채점용 강제 지정. 이때는 variant 끝에 !를 붙여 남기고 분석에서 뺀다.
+  var abForced = /^[AB]$/i.test(qs.get("ab") || "");
+  var AB = abForced ? qs.get("ab").toUpperCase() : getCookie("fl_ab");
+  if (!abForced && AB !== "A" && AB !== "B") {
+    AB = Math.random() < 0.5 ? "A" : "B";
+    setCookie("fl_ab", AB, 180);
+  }
+  var variant = AB + (abForced ? "!" : "");
 
   function sGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
   function sSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* 무시 */ } }
@@ -88,7 +126,7 @@
     post({ action: "insert", table: table, data: data }, 15000).catch(function () { /* 기록 실패는 화면에 알리지 않음 */ });
   }
   function track(event, value) {
-    logRow("events", { utm: utm, event: event, value: value === undefined ? "" : value, device: device, page: "app" });
+    logRow("events", { utm: utm, event: event, value: value === undefined ? "" : value, device: device, page: "app", variant: variant });
   }
 
   /* ---------- 도움 함수 ---------- */
@@ -265,7 +303,8 @@
       return '<div class="row"><div class="main"><div class="name">' + mealName(m.time) + " " + esc(m.time) +
         '</div><div class="meta">' + esc(names) + '</div></div><span class="val">' + fmt(m.protein) +
         'g</span><button class="del" data-del="' + esc(m.id) + '" aria-label="이 식사 지우기"><svg><use href="#i-close"/></svg></button></div>';
-    }).join("") : '<div class="empty"><svg><use href="#i-bowl"/></svg><strong>아직 기록한 식사가 없어요</strong><p>식사 사진을 올리면 단백질을 계산해 드려요</p></div>';
+    }).join("") : '<div class="empty' + (showSamples() ? " short" : "") + '"><svg><use href="#i-bowl"/></svg><strong>아직 기록한 식사가 없어요</strong><p>식사 사진을 올리면 단백질을 계산해 드려요</p></div>' +
+      (showSamples() ? sampleStrip() : "");
     renderChart();
   }
   function renderChart() {
@@ -319,6 +358,8 @@
     $("#btn-manual").addEventListener("click", function () { startManual(); });
     $("#btn-next").addEventListener("click", function () { openSymptom(); });
     $("#meal-list").addEventListener("click", function (e) {
+      var s = e.target.closest("[data-sample]");
+      if (s) { startSample(s.getAttribute("data-sample")); return; }
       var b = e.target.closest("[data-del]");
       if (!b || !window.confirm("이 식사 기록을 지울까요?")) return;
       var id = b.getAttribute("data-del");
@@ -342,15 +383,57 @@
       li.classList.toggle("done", i < n);
     });
   }
+  function canSave() {
+    if (draft.source === "sample") return true;   // 예시에서는 저장 대신 '내 사진 올리기'
+    return draft.items.some(function (it) { return BY_NAME[it.name]; });
+  }
   function anState(which) {
     $("#an-loading").hidden = which !== "loading";
     $("#an-error").hidden = which !== "error";
     $("#an-result").hidden = which !== "result";
-    $("#btn-save").disabled = which !== "result" || !draft.items.some(function (it) { return BY_NAME[it.name]; });
+    $("#btn-save").disabled = which !== "result" || !canSave();
   }
+  function setSampleUi(s) {
+    $("#btn-save").textContent = s ? "내 식사 사진 올리기" : "기록하기";
+    $("#an-credit").hidden = !s;
+    if (s) {
+      $("#an-credit").innerHTML = '<a href="' + esc(s.page) + '" target="_blank" rel="noopener">' + esc(s.credit) + "</a>";
+    }
+  }
+
+  /* ---------- 예시 사진 (B그룹) ---------- */
+  function showSamples() { return AB === "B" && state.meals.length === 0; }
+  function sampleStrip() {
+    return '<div class="samples"><p class="samples-head">지금 먹을 게 없다면 예시 사진으로 먼저 해 보세요</p><div class="sample-row">' +
+      SAMPLES.map(function (s) {
+        return '<button type="button" class="sample" data-sample="' + s.id + '"><img src="' + s.src + '" alt="' + esc(s.title) +
+          ' 예시 사진" loading="lazy"><span>' + esc(s.title) + "</span></button>";
+      }).join("") + "</div></div>";
+  }
+  function startSample(id) {
+    var s = SAMPLES.filter(function (x) { return x.id === id; })[0];
+    if (!s) return;
+    if (draft && draft.photoUrl) URL.revokeObjectURL(draft.photoUrl);
+    draft = {
+      source: "sample", sample: s.id, photoUrl: null, edited: false, ms: null,
+      items: s.items.map(function (it) { return { name: it.name, label: it.label, grams: it.grams, eaten: it.eaten }; })
+    };
+    $("#photo-img").src = s.src;
+    $("#photo-box").hidden = false;
+    $("#an-steps").hidden = true;
+    $("#an-title").textContent = "예시 식사 단백질";
+    $("#an-desc").textContent = "미리 계산해 둔 예시예요. 양이나 먹은 비율을 바꿔 보세요. 내 식사 사진을 올리면 AI가 음식을 찾아 같은 방식으로 계산해요.";
+    setSampleUi(s);
+    show("analyze");
+    renderDraft();
+    anState("result");
+    track("sample_view", s.id);
+  }
+
   function startAnalyze(file) {
     if (draft && draft.photoUrl) URL.revokeObjectURL(draft.photoUrl);
     draft = { source: "photo", items: [], photoUrl: URL.createObjectURL(file), file: file, edited: false, ms: null };
+    setSampleUi(null);
     $("#photo-img").src = draft.photoUrl;
     $("#photo-box").hidden = false;
     $("#an-steps").hidden = false;
@@ -426,6 +509,7 @@
     });
   }
   function startManual(keepPhoto) {
+    setSampleUi(null);
     if (!keepPhoto) {
       if (draft && draft.photoUrl) URL.revokeObjectURL(draft.photoUrl);
       draft = { source: "manual", items: [], photoUrl: null, edited: true, ms: null };
@@ -470,7 +554,7 @@
         '<span class="seg" role="group" aria-label="먹은 비율">' + seg + "</span></div></div>";
     }).join("") : '<div class="empty"><svg><use href="#i-bowl"/></svg><strong>고른 음식이 없어요</strong><p>아래에서 음식을 추가해 주세요</p></div>';
     roll($("#an-total"), r1(total), true);
-    $("#btn-save").disabled = !draft.items.some(function (it) { return BY_NAME[it.name]; });
+    $("#btn-save").disabled = !canSave();
   }
   function bindAnalyze() {
     $("#an-items").addEventListener("click", function (e) {
@@ -507,7 +591,14 @@
     $("#btn-add-food").addEventListener("click", function () { openSheet(addFood); });
     $("#btn-retry").addEventListener("click", runAnalyze);
     $("#btn-to-manual").addEventListener("click", function () { startManual(true); });
-    $("#btn-save").addEventListener("click", saveMeal);
+    $("#btn-save").addEventListener("click", function () {
+      if (draft && draft.source === "sample") {
+        track("sample_cta", draft.sample);
+        $("#photo-input").click();
+        return;
+      }
+      saveMeal();
+    });
   }
   function saveMeal() {
     var items = draft.items.filter(function (it) { return BY_NAME[it.name] && it.grams > 0; }).map(function (it) {

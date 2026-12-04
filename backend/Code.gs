@@ -28,7 +28,7 @@ var TABS = {
   users:     ["id", "server_time", "weight", "dose_date", "drug", "dose", "goal_g", "utm", "device"],
   meals:     ["id", "server_time", "source", "items", "protein_g", "kcal", "ai_ms", "edited"],
   symptoms:  ["id", "server_time", "symptom", "days_since_dose", "remaining_g", "recommended"],
-  events:    ["id", "server_time", "utm", "event", "value", "device", "page"],
+  events:    ["id", "server_time", "utm", "event", "value", "device", "page", "variant"],
   foods:     ["id", "name", "aliases", "cat", "tags", "serving_g", "prot", "kcal", "fat", "basis"]
 };
 
@@ -47,6 +47,11 @@ function setupSheets() {
     if (sheet.getLastRow() === 0) {
       sheet.getRange(1, 1, 1, TABS[name].length).setValues([TABS[name]]).setFontWeight("bold");
       sheet.setFrozenRows(1);
+    } else if (name !== "visitors" && name !== "tab_final") {
+      // 이미 만든 탭에 새 열(예: events.variant)이 생겼으면 오른쪽 끝에 헤더만 더한다. 기존 값은 그대로 둔다
+      var have = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+      var miss = TABS[name].filter(function (h) { return have.indexOf(h) < 0; });
+      if (miss.length) sheet.getRange(1, have.length + 1, 1, miss.length).setValues([miss]).setFontWeight("bold");
     }
   }
   var foods = db.getSheetByName("foods");

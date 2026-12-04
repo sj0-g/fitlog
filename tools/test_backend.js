@@ -17,7 +17,13 @@ function makeSheet(name) {
     getLastRow: () => rows.length,
     getLastColumn: () => (rows[0] ? rows[0].length : 0),
     getRange: (r, c, nr, nc) => ({
-      setValues: (vals) => { vals.forEach((v, i) => { rows[r - 1 + i] = v.slice(); }); return { setFontWeight() {} }; },
+      setValues: (vals) => {
+        vals.forEach((v, i) => {
+          const row = rows[r - 1 + i] || (rows[r - 1 + i] = []);
+          v.forEach((x, j) => { row[c - 1 + j] = x; });
+        });
+        return { setFontWeight() {} };
+      },
       getValues: () => rows.slice(r - 1, r - 1 + nr).map((row) => row.slice(c - 1, c - 1 + nc)),
       setValue: () => {},
     }),
@@ -180,6 +186,20 @@ const geminiText = (obj) => ({ code: 200, body: { candidates: [{ content: { part
   assert.strictEqual(priv.emails.rows.length, 3);
   assert.strictEqual(priv.emails.rows[1][2], "hello@naver.com");
   console.log("ok email masking", sheets.tab_final.rows.slice(1).map((r) => r[1]).join(", "));
+}
+
+// 9) 예시 사진 실험: events에 variant 열. 예전 헤더로 만든 탭이면 setupSheets가 열만 더한다
+{
+  const { ctx, sheets } = makeEnv({ gemini: () => geminiText({}) });
+  const old = ctx.SpreadsheetApp.getActiveSpreadsheet().insertSheet("events");
+  old.rows.push(["id", "server_time", "utm", "event", "value", "device", "page"]);
+  old.rows.push(["A", "t", "direct", "visit", "", "mobile", "app"]);
+  ctx.setupSheets();
+  assert.deepStrictEqual(sheets.events.rows[0], ["id", "server_time", "utm", "event", "value", "device", "page", "variant"]);
+  assert.strictEqual(sheets.events.rows[1][3], "visit", "기존 값이 바뀜");
+  post(ctx, { action: "insert", table: "events", data: { id: "B", event: "sample_view", value: "s1", variant: "B" } });
+  assert.strictEqual(sheets.events.rows[2][7], "B");
+  console.log("ok events.variant 열 추가");
 }
 
 console.log("백엔드 점검 통과");

@@ -87,6 +87,8 @@ netlify.toml               publish = "site"
 
 AI 키 없이 화면만 보려면 주소 끝에 `?mock=1`을 붙입니다. 사진 대신 예시 결과가 나오고, 시트에는 아무것도 기록하지 않습니다.
 
+처음 온 방문자는 무작위로 A·B 그룹에 나뉩니다(10장 참고). B그룹은 기록이 하나도 없을 때 홈 화면에 **예시 사진 3장**(고등어구이 백반, 순두부찌개와 밥, 김 달걀말이)이 보이고, 누르면 미리 계산해 둔 예시 결과에서 양과 먹은 비율을 바꿔 볼 수 있습니다. 예시 화면은 바로 보려면 `app.html?mock=1&ab=B`, 기존 빈 화면은 `?ab=A`로 엽니다(이렇게 강제로 고른 기록은 분석에서 빠집니다).
+
 ## 5. 직접 실행하기
 
 ### 5-1. 화면만 로컬에서 (시연 모드)
@@ -178,7 +180,7 @@ curl -L -H "Content-Type: text/plain" -d '{"action":"insert","table":"events","d
 | `users` | id, server_time, weight, dose_date, drug, dose, goal_g, utm, device | 시작하기 |
 | `meals` | id, server_time, source, items, protein_g, kcal, ai_ms, edited | 식사 기록 (사진은 저장하지 않음) |
 | `symptoms` | id, server_time, symptom, days_since_dose, remaining_g, recommended | 추천 요청 |
-| `events` | id, server_time, utm, event, value, device, page | 퍼널 이벤트: visit, onboard_done, photo_pick, analyze_ok, analyze_fail, meal_saved, recommend, redflag, helpful, email |
+| `events` | id, server_time, utm, event, value, device, page, variant | 퍼널 이벤트: visit, onboard_done, photo_pick, analyze_ok, analyze_fail, meal_saved, recommend, redflag, helpful, email, sample_view(예시 사진 열람), sample_cta(예시에서 '내 식사 사진 올리기'). variant는 A/B 그룹 |
 | `foods` | id, name, aliases, cat, tags, serving_g, prot, kcal, fat, basis | 음식 100개 |
 
 ## 9. 추천 규칙 (`site/js/rules.js`)
@@ -199,7 +201,8 @@ python analysis/final_test.py --sheet 1YjCLmnRgs16C_qox25-zEn2T3OvqeFzBq4FprLyjT
 ```
 
 - 주 가설: 적어도 30%의 홍보글 유입 방문자는 식사 사진 분석 결과를 끝까지 확인할 것이다. `events`의 visit(utm이 홍보 채널) 중 analyze_ok 비율, H0: p = 0.30 vs H1: p < 0.30. n·p0 < 10이면 Exact Binomial을 주 결과로 씁니다.
-- 보조 분석: 이메일 전환율 중간(1/29) vs 기말, 2-표본 비율 Z검정과 Fisher 정확 검정
+- 무작위 A/B (예시 사진): 처음 쓰는 사람은 지금 먹을 음식이 없으면 사진을 올릴 수 없어 첫 경험까지 가지 못합니다(콜드 스타트). 그래서 방문자를 쿠키로 A(빈 화면)·B(예시 사진 3장)에 반씩 무작위 배정하고, '내 사진 분석 확인'과 '내 식사 기록' 비율을 2-표본 비율 Z검정과 Fisher 정확 검정(H1: B > A)으로 비교합니다. 예시 결과는 `analyze_ok`로 세지 않고 `sample_view`로 따로 남기므로 주 가설 지표에는 섞이지 않습니다. 그림은 `--fig` 폴더의 `sample_ab.png`
+- 보조 분석: 이메일 전환율 중간(1/29) vs 기말, 2-표본 비율 Z검정과 Fisher 정확 검정 (무작위 배정이 아님)
 - 시트가 '링크가 있는 모든 사용자: 뷰어'로 공개돼 있어야 읽을 수 있습니다. 본인 테스트 id는 `--exclude`로 뺍니다.
 
 중간발표 검정: `python analysis/xyz_test.py --sheet <시트 ID>`
@@ -233,4 +236,5 @@ python tools/build_foods.py --raw raw
 - 영양값: 식품의약품안전처 「전국통합식품영양성분정보(음식·원재료성식품·가공식품) 표준데이터」, 공공데이터포털 (기준일 2026-11-25)
 - 증상 정보: 식품의약품안전처 위고비프리필드펜 허가사항
 - 소개 페이지 사진: Unsplash 무료 사진, 마운자로 펜 사진은 Wikimedia Commons(CC BY-SA, 페이지 바닥글에 출처)
+- 예시 식사 사진(`site/img/sample/`, 4:3으로 자르고 줄임, 화면에 출처 표기): [고등어구이 백반](https://commons.wikimedia.org/wiki/File:Korean_cuisine-Godeungeo_gui-01.jpg) david&alina, CC BY-SA 2.0 · [순두부찌개](https://commons.wikimedia.org/wiki/File:Korean.cuisine-Sundubu_jjigae-01.jpg) avlxyz, CC BY-SA 2.0 · [달걀말이](https://commons.wikimedia.org/wiki/File:Gyeran-mari.jpg) Hyeon-Jeong Suk, CC BY 2.0
 - 위고비·마운자로는 설명을 위해 쓴 제품명이며, 핏로그는 제약사와 관계가 없습니다
