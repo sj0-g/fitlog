@@ -202,4 +202,33 @@ const geminiText = (obj) => ({ code: 200, body: { candidates: [{ content: { part
   console.log("ok events.variant 열 추가");
 }
 
+// 10) 한 줄 후기: 승인 열은 앱에서 못 바꾸고, 연락처는 가리고, 승인한 것만 최신순으로
+{
+  const { ctx, sheets } = makeEnv({ gemini: () => geminiText({}) });
+  ctx.setupSheets();
+  const r1 = post(ctx, { action: "insert", table: "reviews", data: { id: "A", text: "  메스꺼운 날 고르기 쉬웠어요  ", show: "1", meals: 3 } });
+  assert.strictEqual(r1.ok, true);
+  post(ctx, { action: "insert", table: "reviews", data: { id: "B", text: "연락 주세요 010-1234-5678, hello@naver.com" } });
+  post(ctx, { action: "insert", table: "reviews", data: { id: "C", text: "아직 승인 안 된 후기" } });
+  assert.strictEqual(post(ctx, { action: "insert", table: "reviews", data: { id: "D", text: " " } }).error, "empty");
+  const rows = sheets.reviews.rows;
+  const col = (k) => rows[0].indexOf(k);
+  assert.strictEqual(rows[1][col("text")], "메스꺼운 날 고르기 쉬웠어요");
+  assert.strictEqual(rows[1][col("show")], "", "앱에서 보낸 승인 값이 들어감");
+  assert.strictEqual(rows[2][col("text")], "연락 주세요 ***-****-****, he****@naver.com");
+  // doGet으로는 reviews에 쓰거나 승인 열을 고칠 수 없음
+  const g1 = ctx.doGet({ parameter: { action: "insert", table: "reviews", data: JSON.stringify({ id: "X", text: "x", show: 1 }) }, parameters: {} });
+  const g2 = ctx.doGet({ parameter: { action: "update", table: "reviews", id: "A", data: JSON.stringify({ show: 1 }) }, parameters: {} });
+  assert(g1.text.includes("not_allowed") && g2.text.includes("not_allowed"));
+  assert.strictEqual(rows.length, 4);
+  // 사람이 시트에서 A(1)와 B(체크박스 TRUE)를 승인
+  rows[1][col("show")] = 1;
+  rows[2][col("show")] = true;
+  const rv = post(ctx, { action: "reviews" });
+  assert.strictEqual(rv.ok, true);
+  assert.deepStrictEqual(rv.items.map((i) => i.text), ["연락 주세요 ***-****-****, he****@naver.com", "메스꺼운 날 고르기 쉬웠어요"]);
+  assert(!JSON.stringify(rv).includes('"id"'), "후기 응답에 id가 나감");
+  console.log("ok reviews 승인·가리기·doGet 차단");
+}
+
 console.log("백엔드 점검 통과");

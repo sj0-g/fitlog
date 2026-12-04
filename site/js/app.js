@@ -7,6 +7,8 @@
   var qs = new URLSearchParams(location.search);
   var LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.protocol === "file:";
   var MOCK = qs.get("mock") === "1" || !CFG.API_URL;
+  // 로컬에서만 ?api=<웹 앱 주소>로 다른 백엔드(내 배포·테스트 서버)를 붙여 볼 수 있다
+  var API = (LOCAL && qs.get("api")) || CFG.API_URL;
   // 로컬 테스트·시연 모드·?nolog=1 에서는 시트에 기록하지 않는다 (검정 데이터 오염 방지)
   var LOG = !MOCK && !LOCAL && qs.get("nolog") !== "1";
   var STORE_KEY = "fitlog_v1";
@@ -94,10 +96,10 @@
     try {
       var s = JSON.parse(localStorage.getItem(STORE_KEY));
       if (s && typeof s === "object") {
-        return { profile: s.profile || null, meals: s.meals || [], symptoms: s.symptoms || [] };
+        return { profile: s.profile || null, meals: s.meals || [], symptoms: s.symptoms || [], reviewed: !!s.reviewed };
       }
     } catch (e) { /* 무시 */ }
-    return { profile: null, meals: [], symptoms: [] };
+    return { profile: null, meals: [], symptoms: [], reviewed: false };
   }
   function save() {
     var cut = R.dayKey(new Date(Date.now() - 90 * 86400000));
@@ -110,7 +112,7 @@
   function post(body, timeoutMs) {
     var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs || 15000) : null;
-    return fetch(CFG.API_URL, { method: "POST", body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined })
+    return fetch(API, { method: "POST", body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined })
       .then(function (r) {
         if (!r.ok) throw new Error("http_" + r.status);
         return r.json();
@@ -777,6 +779,12 @@
 
     html += '<div class="card" id="ask-card"><span class="k">이 추천이 도움이 됐나요?</span><div class="ask">' +
       '<button class="btn ghost sm" data-help="yes">도움 됐어요</button><button class="btn ghost sm" data-help="no">아쉬워요</button></div></div>';
+    if (!state.reviewed) {
+      html += '<div class="card" id="review-card"><label class="k" for="in-review">써 보니 어땠나요? 한 줄 후기를 남겨 주세요</label>' +
+        '<textarea id="in-review" maxlength="200" rows="2" placeholder="좋았던 점이나 아쉬운 점"></textarea>' +
+        '<div class="review-foot"><small>확인을 거쳐 첫 화면에 이름 없이 보일 수 있어요. 이름·연락처는 적지 말아 주세요.</small>' +
+        '<button class="btn sm" id="btn-review">남기기</button></div></div>';
+    }
     html += '<div class="card" id="mail-card"><span class="k">매주 단백질 리포트를 메일로 받아 볼래요?</span>' +
       '<div class="email-row"><input id="in-email" type="email" placeholder="이메일 주소" autocomplete="email"><button class="btn sm" id="btn-email">받기</button></div></div>';
     html += '<p class="foot">추천은 식약처 영양성분 데이터와 앱 규칙으로 고른 예시예요. 진단, 처방, 용량 조언이 아니며, 담당 의료진의 안내가 우선이에요.</p>';
@@ -807,6 +815,20 @@
       track("helpful", b.getAttribute("data-help"));
       ask.querySelector(".ask").outerHTML = '<div class="done-line"><svg><use href="#i-check"/></svg>의견을 남겼어요</div>';
     });
+    var rb = $("#btn-review");
+    if (rb) rb.addEventListener("click", function () {
+      var v = $("#in-review").value.replace(/\s+/g, " ").trim();
+      if (v.length < 2) {
+        $("#in-review").focus();
+        toast("후기를 한 줄 적어 주세요");
+        return;
+      }
+      logRow("reviews", { text: v.slice(0, 200), meals: state.meals.length, utm: utm, device: device, variant: variant });
+      track("review", v.length);
+      state.reviewed = true;
+      save();
+      $("#review-card").innerHTML = '<div class="done-line"><svg><use href="#i-check"/></svg>후기를 남겼어요. 확인을 거쳐 첫 화면에 보일 수 있어요</div>';
+    });
     var btn = $("#btn-email");
     if (btn) btn.addEventListener("click", function () {
       var v = $("#in-email").value.trim();
@@ -821,6 +843,26 @@
     });
   }
 
+  /* ---------- 승인된 한 줄 후기 (시작 화면) ---------- */
+  // 시트 reviews 탭에서 사람이 show 열을 승인한 실제 후기만 나온다. 없으면 칸 자체를 숨긴다
+  function dateLabel(d) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || "");
+    return m ? parseInt(m[2], 10) + "월 " + parseInt(m[3], 10) + "일" : "";
+  }
+  function loadReviews() {
+    if (MOCK) return;
+    post({ action: "reviews" }, 8000).then(function (r) {
+      if (!r || !r.ok || !r.items || !r.items.length) return;
+      var el = $("#reviews");
+      el.innerHTML = '<span class="k">써 본 사람들의 한 줄</span>' + r.items.slice(0, 3).map(function (it) {
+        var d = dateLabel(it.date);
+        return '<figure class="review"><blockquote>' + esc(it.text) + "</blockquote><figcaption>" +
+          (d ? d + " · " : "") + "핏로그 사용자</figcaption></figure>";
+      }).join("");
+      el.hidden = false;
+    }).catch(function () { /* 못 불러오면 칸을 숨긴 채 둔다 */ });
+  }
+
   /* ---------- 시작 ---------- */
   function init() {
     if (MOCK) $("#mock-band").hidden = false;
@@ -830,6 +872,7 @@
     bindSheet();
     bindSymptom();
     track("visit", document.referrer || "");
+    loadReviews();
     fetch("data/foods.json").then(function (r) { return r.json(); }).then(function (list) {
       FOODS = list;
       FOODS.forEach(function (f) { BY_NAME[f.name] = f; });

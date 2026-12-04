@@ -6,7 +6,8 @@
  * doPost : 본문은 JSON 문자열 (브라우저에서 Content-Type: text/plain 으로 보냄)
  *   {action:"analyze", id, image, mime}   식사 사진 → Gemini가 음식·담긴 양·먹은 비율 인식 → Foods.gs 값으로 단백질 계산
  *   {action:"phrase", id, symptom, items}  추천 후보를 안내 문장 한 줄로 다듬기 (실패해도 화면은 기본 문장을 씀)
- *   {action:"insert", table, data}         users / meals / symptoms / events / tab_final 에 한 줄 추가
+ *   {action:"insert", table, data}         users / meals / symptoms / events / tab_final / reviews 에 한 줄 추가
+ *   {action:"reviews"}                     reviews 탭에서 show 열을 승인(1·체크)한 후기만 최신 6개
  *
  * 스크립트 속성 (프로젝트 설정 → 스크립트 속성)
  *   GEMINI_API_KEY  필수. Google AI Studio에서 발급
@@ -29,11 +30,16 @@ var TABS = {
   meals:     ["id", "server_time", "source", "items", "protein_g", "kcal", "ai_ms", "edited"],
   symptoms:  ["id", "server_time", "symptom", "days_since_dose", "remaining_g", "recommended"],
   events:    ["id", "server_time", "utm", "event", "value", "device", "page", "variant"],
-  foods:     ["id", "name", "aliases", "cat", "tags", "serving_g", "prot", "kcal", "fat", "basis"]
+  foods:     ["id", "name", "aliases", "cat", "tags", "serving_g", "prot", "kcal", "fat", "basis"],
+  // 한 줄 후기. show는 사람이 시트에서 직접 1(또는 체크)로 바꿔야 화면에 나온다. 앱에서 보낸 값은 무시
+  reviews:   ["id", "server_time", "text", "meals", "utm", "device", "variant", "show"]
 };
 
 // doPost insert로 쓸 수 있는 탭 (foods·visitors는 화면에서 쓰지 않음)
-var WRITABLE = ["users", "meals", "symptoms", "events", "tab_final"];
+var WRITABLE = ["users", "meals", "symptoms", "events", "tab_final", "reviews"];
+// doGet(수업 코드 방식)으로는 소개 페이지가 쓰는 탭에만 insert를 열고, update·delete는 막는다
+// (reviews의 승인 열이나 실험 기록을 밖에서 고치지 못하게)
+var GET_WRITABLE = ["visitors", "tab_final"];
 
 // 남용 방지: 사용자별 시간당, 전체 하루 분석 횟수
 var LIMIT_PER_USER_HOUR = 30;
@@ -85,6 +91,10 @@ function doGet(req) {
   if (action === "ping") {
     return json_({ ok: true, model: model_(), hasKey: !!key_(), foods: FOODS.length });
   }
+  if (action === "update" || action === "delete" ||
+      (action === "insert" && GET_WRITABLE.indexOf(req.parameter.table) < 0)) {
+    return response().jsonp(req, { success: false, data: { error: "not_allowed" } });
+  }
   var table = db_().getSheetByName(req.parameter.table);
   var ret;
   switch (action) {
@@ -110,6 +120,7 @@ function doPost(e) {
       case "analyze": return json_(analyzeMeal_(body));
       case "phrase":  return json_(phrase_(body));
       case "insert":  return json_(insertRow_(body.table, body.data));
+      case "reviews": return json_(reviews_());
       case "ping":    return json_({ ok: true, model: model_(), hasKey: !!key_(), foods: FOODS.length });
       default:        return json_({ ok: false, error: "unknown_action" });
     }
@@ -270,6 +281,10 @@ function insertRow_(tableName, data) {
   var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
   data = data || {};
   if (tableName === "tab_final") data = protectEmail_(data);
+  if (tableName === "reviews") {
+    data = cleanReview_(data);
+    if (data.text.length < 2) return { ok: false, error: "empty" };
+  }
   var row = headers.map(function (h) {
     if (h === "server_time") return new Date();
     var v = data[h];
@@ -415,6 +430,43 @@ function protectEmail_(data) {
   for (var k in data) copy[k] = data[k];
   copy.email = maskEmail_(email);
   return copy;
+}
+
+/* 후기: 공백 정리, 200자, 이메일·전화번호 가림, 승인 열은 비움 */
+function cleanReview_(data) {
+  var copy = {};
+  for (var k in data) copy[k] = data[k];
+  copy.text = maskPII_(String(data.text || "").replace(/\s+/g, " ").trim()).slice(0, 200);
+  copy.show = "";
+  return copy;
+}
+function maskPII_(s) {
+  return String(s)
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, function (m) { return maskEmail_(m); })
+    .replace(/0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}/g, "***-****-****");
+}
+/* 승인된 후기 최신 6개. 1분 캐시 */
+function reviews_() {
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get("reviews");
+  if (hit) return JSON.parse(hit);
+  var sheet = db_().getSheetByName("reviews");
+  var items = [];
+  if (sheet && sheet.getLastRow() > 1) {
+    var rows = sheet.getDataRange().getValues();
+    var h = rows.shift();
+    var iText = h.indexOf("text"), iShow = h.indexOf("show"), iTime = h.indexOf("server_time");
+    items = rows.filter(function (r) {
+      return /^(1|y|yes|o|true)$/i.test(String(r[iShow]).trim()) && String(r[iText]).trim();
+    }).reverse().slice(0, 6).map(function (r) {
+      var t = r[iTime];
+      var isDate = Object.prototype.toString.call(t) === "[object Date]";
+      return { text: maskPII_(String(r[iText])).slice(0, 200), date: isDate ? Utilities.formatDate(t, "Asia/Seoul", "yyyy-MM-dd") : "" };
+    });
+  }
+  var out = { ok: true, items: items };
+  cache.put("reviews", JSON.stringify(out), 60);
+  return out;
 }
 
 function maskEmail_(email) {

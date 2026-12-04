@@ -257,6 +257,17 @@ svg { width: 20px; height: 20px; flex: none; }
 .email-row { display: flex; gap: 8px; margin-top: 12px; }
 .email-row input { margin-top: 0; flex: 1; min-width: 0; }
 .email-row .btn { width: auto; height: 48px; font-size: 15px; padding: 0 18px; }
+/* 한 줄 후기 */
+#in-review { display: block; width: 100%; margin-top: 12px; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--g100);
+  font: inherit; font-size: 16px; line-height: 1.5; resize: none; outline: none; }
+#in-review:focus { box-shadow: inset 0 0 0 2px var(--brand); }
+.review-foot { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.review-foot small { flex: 1; font-size: 12px; color: var(--g500); line-height: 1.5; }
+.review-foot .btn { width: auto; height: 44px; font-size: 15px; padding: 0 18px; }
+.reviews .review { margin: 0; padding: 12px 0 0; }
+.reviews .review + .review { border-top: 1px solid var(--g100); margin-top: 12px; }
+.reviews blockquote { margin: 0; font-size: 15px; line-height: 1.55; color: var(--ink); }
+.reviews figcaption { font-size: 12px; color: var(--g500); margin-top: 4px; }
 .done-line { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--brand); margin-top: 12px; }
 .stop { background: var(--amber-50); }
 .stop .stop-ic { width: 32px; height: 32px; color: var(--amber); }

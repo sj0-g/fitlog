@@ -87,6 +87,8 @@ netlify.toml               publish = "site"
 
 AI 키 없이 화면만 보려면 주소 끝에 `?mock=1`을 붙입니다. 사진 대신 예시 결과가 나오고, 시트에는 아무것도 기록하지 않습니다.
 
+추천 결과 화면 아래에서 **한 줄 후기**를 남길 수 있습니다. 후기는 시트 `reviews` 탭에 들어가고, 팀이 `show` 열을 승인한 것만 시작 화면의 「써 본 사람들의 한 줄」에 나옵니다(8장). 승인된 후기가 없으면 그 칸은 보이지 않습니다.
+
 처음 온 방문자는 무작위로 A·B 그룹에 나뉩니다(10장 참고). B그룹은 기록이 하나도 없을 때 홈 화면에 **예시 사진 3장**(고등어구이 백반, 순두부찌개와 밥, 김 달걀말이)이 보이고, 누르면 미리 계산해 둔 예시 결과에서 양과 먹은 비율을 바꿔 볼 수 있습니다. 예시 화면은 바로 보려면 `app.html?mock=1&ab=B`, 기존 빈 화면은 `?ab=A`로 엽니다(이렇게 강제로 고른 기록은 분석에서 빠집니다).
 
 ## 5. 직접 실행하기
@@ -100,7 +102,7 @@ python -m http.server 8000 --directory site
 # 브라우저에서 http://localhost:8000/app.html?mock=1
 ```
 
-VS Code Live Server로 `site/app.html`을 열어도 됩니다. `localhost`에서 열면 시트에 기록하지 않습니다.
+VS Code Live Server로 `site/app.html`을 열어도 됩니다. `localhost`에서 열면 시트에 기록하지 않습니다. 로컬에서 내 백엔드로 시험하려면 `app.html?api=<내 웹 앱 exec 주소>`처럼 붙입니다(`localhost`에서만 동작).
 
 ### 5-2. 백엔드까지 내 계정에 배포
 
@@ -109,7 +111,7 @@ VS Code Live Server로 `site/app.html`을 열어도 됩니다. `localhost`에서
    - 기본 `Code.gs` 내용을 지우고 `backend/Code.gs`를 붙여 넣습니다.
    - `+ → 스크립트`로 파일 `Foods`를 하나 더 만들고 `backend/Foods.gs`를 붙여 넣습니다.
 3. **Gemini 키 넣기:** https://aistudio.google.com/apikey 에서 키를 발급합니다. Apps Script `프로젝트 설정(톱니바퀴) → 스크립트 속성 → 속성 추가`에서 이름 `GEMINI_API_KEY`, 값에 키를 넣습니다.
-4. **탭 만들기:** 편집기 위쪽 함수 목록에서 `setupSheets`를 골라 실행합니다. 권한 요청을 승인하면 `visitors`, `tab_final`, `users`, `meals`, `symptoms`, `events`, `foods` 탭이 생기고 `foods`에 음식 100개가 채워집니다.
+4. **탭 만들기:** 편집기 위쪽 함수 목록에서 `setupSheets`를 골라 실행합니다. 권한 요청을 승인하면 `visitors`, `tab_final`, `users`, `meals`, `symptoms`, `events`, `foods`, `reviews` 탭이 생기고 `foods`에 음식 100개가 채워집니다. 이미 있는 탭에 새 열이 생긴 경우(예: `events.variant`)에는 헤더만 오른쪽 끝에 더하고 기존 값은 그대로 둡니다.
 5. **연결 확인 (선택):** `testGemini`를 실행하면 실행 로그에 Gemini 응답이 찍힙니다.
 6. **웹 앱 배포:** `배포 → 새 배포 → 유형: 웹 앱`, 실행 계정 **나**, 액세스 **모든 사용자** → 배포. 나온 `https://script.google.com/macros/s/…/exec` 주소를 복사합니다.
 7. **화면에 주소 넣기:** `site/js/config.js`의 `API_URL`을 이 주소로 바꿉니다.
@@ -127,7 +129,7 @@ VS Code Live Server로 `site/app.html`을 열어도 됩니다. `localhost`에서
 ### 5-3. 테스트
 
 ```bash
-node tools/test_backend.js   # Code.gs: 탭 생성, 분석 계산, 구조화 출력 실패 시 재시도, 키 없음, 횟수 제한, 기록
+node tools/test_backend.js   # Code.gs: 탭 생성, 분석 계산, 구조화 출력 실패 시 재시도, 키 없음, 횟수 제한, 기록, 이메일 가림, 후기 승인·연락처 가림
 node tools/test_rules.js     # 추천 규칙: 위험 증상 중단, 증상별 제외, 투여 직후, 중복 없음
 ```
 
@@ -162,7 +164,11 @@ node tools/test_rules.js     # 추천 규칙: 위험 증상 중단, 증상별 �
 
 **추천 문장** `{"action":"phrase","id":"…","symptom":"메스꺼움","remaining":38,"items":[{"name":"달걀찜","amount":"110g","protein":12.2}]}` → `{"ok":true,"text":"…"}` (선택 기능, 실패해도 화면은 그대로)
 
-**기록** `{"action":"insert","table":"events","data":{"id":"…","event":"visit","utm":"everytime"}}` → `{"ok":true}`. `server_time` 열은 서버 시각으로 자동 기록됩니다. 쓸 수 있는 탭: `users`, `meals`, `symptoms`, `events`, `tab_final`.
+**기록** `{"action":"insert","table":"events","data":{"id":"…","event":"visit","utm":"everytime"}}` → `{"ok":true}`. `server_time` 열은 서버 시각으로 자동 기록됩니다. 쓸 수 있는 탭: `users`, `meals`, `symptoms`, `events`, `tab_final`, `reviews`. `reviews`는 글을 200자로 자르고 이메일·전화번호를 가리며, 보낸 값과 상관없이 `show`를 비워 둡니다.
+
+**승인된 후기** `{"action":"reviews"}` → `{"ok":true,"items":[{"text":"…","date":"2026-12-06"}]}`. `show` 열이 1·y·o·TRUE(체크박스)인 줄만 최신순 6개, id 등 다른 열은 내보내지 않습니다. 1분 캐시.
+
+**수업 코드 방식 GET**(`?action=read|insert&table=…`)은 그대로 쓸 수 있지만, insert는 소개 페이지가 쓰는 `visitors`·`tab_final`에만 열려 있고 update·delete는 막았습니다(후기 승인 열이나 실험 기록을 밖에서 고치지 못하게).
 
 **상태 확인** `GET …/exec?action=ping`
 
@@ -180,8 +186,9 @@ curl -L -H "Content-Type: text/plain" -d '{"action":"insert","table":"events","d
 | `users` | id, server_time, weight, dose_date, drug, dose, goal_g, utm, device | 시작하기 |
 | `meals` | id, server_time, source, items, protein_g, kcal, ai_ms, edited | 식사 기록 (사진은 저장하지 않음) |
 | `symptoms` | id, server_time, symptom, days_since_dose, remaining_g, recommended | 추천 요청 |
-| `events` | id, server_time, utm, event, value, device, page, variant | 퍼널 이벤트: visit, onboard_done, photo_pick, analyze_ok, analyze_fail, meal_saved, recommend, redflag, helpful, email, sample_view(예시 사진 열람), sample_cta(예시에서 '내 식사 사진 올리기'). variant는 A/B 그룹 |
+| `events` | id, server_time, utm, event, value, device, page, variant | 퍼널 이벤트: visit, onboard_done, photo_pick, analyze_ok, analyze_fail, meal_saved, recommend, redflag, helpful, email, sample_view(예시 사진 열람), sample_cta(예시에서 '내 식사 사진 올리기'), review(후기 남김, value는 글자 수). variant는 A/B 그룹 |
 | `foods` | id, name, aliases, cat, tags, serving_g, prot, kcal, fat, basis | 음식 100개 |
+| `reviews` | id, server_time, text, meals, utm, device, variant, show | 한 줄 후기. `meals`는 남길 때까지 기록한 식사 수. **승인:** 시트에서 `show` 칸에 1을 넣거나 체크하면 1분 안에 시작 화면에 나옵니다. 욕설·광고·개인정보가 있는 글만 거르고, 좋은 후기만 골라 올리지 않습니다. 팀원 본인이 쓴 후기는 올리지 않습니다 |
 
 ## 9. 추천 규칙 (`site/js/rules.js`)
 
