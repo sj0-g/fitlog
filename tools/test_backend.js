@@ -33,7 +33,7 @@ function makeSheet(name) {
   };
 }
 
-function makeEnv({ key = "test-key", gemini }) {
+function makeEnv({ key = "test-key", claudeKey = "", gemini }) {
   const sheets = {};
   const ss = {
     getSheetByName: (n) => sheets[n] || null,
@@ -42,6 +42,7 @@ function makeEnv({ key = "test-key", gemini }) {
     deleteSheet: (s) => delete sheets[s.name],
   };
   const props = { GEMINI_API_KEY: key };
+  if (claudeKey) props.ANTHROPIC_API_KEY = claudeKey;
   const priv = { emails: makeSheet("emails") };
   const privSs = { getSheets: () => [{ setName: () => priv.emails }], getId: () => "PRIV", getSheetByName: (n) => priv[n] };
   const cache = {};
@@ -59,7 +60,7 @@ function makeEnv({ key = "test-key", gemini }) {
     UrlFetchApp: {
       fetch: (url, opt) => {
         calls.push({ url, opt, body: JSON.parse(opt.payload) });
-        const r = gemini(JSON.parse(opt.payload), calls.length);
+        const r = gemini(JSON.parse(opt.payload), calls.length, url);
         return { getResponseCode: () => r.code, getContentText: () => JSON.stringify(r.body) };
       },
     },
@@ -229,6 +230,53 @@ const geminiText = (obj) => ({ code: 200, body: { candidates: [{ content: { part
   assert.deepStrictEqual(rv.items.map((i) => i.text), ["연락 주세요 ***-****-****, he****@naver.com", "메스꺼운 날 고르기 쉬웠어요"]);
   assert(!JSON.stringify(rv).includes('"id"'), "후기 응답에 id가 나감");
   console.log("ok reviews 승인·가리기·doGet 차단");
+}
+
+// 11) Claude API: ANTHROPIC_API_KEY가 있으면 Claude로 보내고, 형식·헤더·응답 해석이 맞는지
+{
+  const claudeText = (obj) => ({ code: 200, body: { model: "claude-opus-5-5", stop_reason: "end_turn",
+    content: [{ type: "thinking", thinking: "" }, { type: "text", text: typeof obj === "string" ? obj : JSON.stringify(obj) }] } });
+  const { ctx, calls } = makeEnv({ claudeKey: "ck", gemini: (p, n, url) => {
+    assert(url.startsWith("https://api.anthropic.com/v1/messages"), url);
+    return claudeText({ is_food: true, items: [{ name: "쌀밥", label: "흰쌀밥", grams: 200, eaten: 0.5, confidence: 0.9 }] });
+  } });
+  const ping = JSON.parse(ctx.doGet({ parameter: { action: "ping" }, parameters: {} }).text);
+  assert.strictEqual(ping.provider, "claude");
+  assert.strictEqual(ping.model, "claude-opus-5-5");
+  const res = post(ctx, { action: "analyze", id: "C1", image: "aGVsbG8=", mime: "image/jpeg" });
+  assert.strictEqual(res.ok, true, JSON.stringify(res));
+  const rice = ctx.FOODS.find((f) => f.name === "쌀밥");
+  assert.strictEqual(res.items[0].protein, Math.round(rice.prot * 200 * 0.5 / 100 * 10) / 10);
+  const c = calls[0];
+  assert.strictEqual(c.opt.headers["x-api-key"], "ck");
+  assert.strictEqual(c.opt.headers["anthropic-version"], "2026-10-21");
+  assert.strictEqual(c.opt.headers["anthropic-beta"], "server-side-fallback-2026-07-01");
+  assert.strictEqual(c.body.fallbacks, "default");
+  assert.strictEqual(c.body.output_config.effort, "low");
+  assert.deepStrictEqual(c.body.messages[0].content[0], { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "aGVsbG8=" } });
+  const sch = c.body.output_config.format.schema;
+  assert.strictEqual(c.body.output_config.format.type, "json_schema");
+  assert.strictEqual(sch.additionalProperties, false);
+  const item = sch.properties.items.items;
+  assert(item.properties.name.enum.includes("기타") && item.properties.name.enum.length === 101);
+  assert.deepStrictEqual(item.required, ["name", "label", "grams", "eaten", "confidence"]);
+  assert.strictEqual(item.additionalProperties, false);
+  assert.strictEqual(item.properties.grams.type, "number");
+  // fallbacks를 못 받는 경우(400)에는 빼고 다시
+  const e2 = makeEnv({ claudeKey: "ck", gemini: (p, n) => (n === 1 ? { code: 400, body: { error: { message: "fallbacks" } } }
+    : claudeText({ is_food: true, items: [{ name: "두부", label: "두부", grams: 150, eaten: 1, confidence: 1 }] })) });
+  assert.strictEqual(post(e2.ctx, { action: "analyze", id: "C2", image: "a" }).ok, true);
+  assert.strictEqual(e2.calls.length, 2);
+  assert.strictEqual(e2.calls[1].body.fallbacks, undefined);
+  assert.strictEqual(e2.calls[1].opt.headers["anthropic-beta"], undefined);
+  // 거절·글자 응답
+  const e3 = makeEnv({ claudeKey: "ck", gemini: () => ({ code: 200, body: { stop_reason: "refusal", content: [] } }) });
+  assert.strictEqual(post(e3.ctx, { action: "analyze", id: "C3", image: "a" }).error, "refused");
+  const e4 = makeEnv({ claudeKey: "ck", gemini: () => claudeText("두부부터 조금씩 드셔 보세요.") });
+  const ph = post(e4.ctx, { action: "phrase", id: "C4", symptom: "메스꺼움", remaining: 30, items: [{ name: "두부", amount: "150g", protein: 12 }] });
+  assert.strictEqual(ph.text, "두부부터 조금씩 드셔 보세요.");
+  assert.strictEqual(e4.calls[0].body.output_config.format, undefined);
+  console.log("ok Claude API 경로 (헤더·사진·JSON Schema·fallbacks·거절)");
 }
 
 console.log("백엔드 점검 통과");

@@ -4,24 +4,27 @@
  * doGet  : 수업 코드(codes.html) 방식의 read / insert / update / delete. 랜딩페이지 방문·이메일 기록에 씀
  *          ?action=ping 으로 상태 확인
  * doPost : 본문은 JSON 문자열 (브라우저에서 Content-Type: text/plain 으로 보냄)
- *   {action:"analyze", id, image, mime}   식사 사진 → Gemini가 음식·담긴 양·먹은 비율 인식 → Foods.gs 값으로 단백질 계산
+ *   {action:"analyze", id, image, mime}   식사 사진 → AI(Claude 또는 Gemini)가 음식·담긴 양·먹은 비율 인식 → Foods.gs 값으로 단백질 계산
  *   {action:"phrase", id, symptom, items}  추천 후보를 안내 문장 한 줄로 다듬기 (실패해도 화면은 기본 문장을 씀)
  *   {action:"insert", table, data}         users / meals / symptoms / events / tab_final / reviews 에 한 줄 추가
  *   {action:"reviews"}                     reviews 탭에서 show 열을 승인(1·체크)한 후기만 최신 6개
  *
- * 스크립트 속성 (프로젝트 설정 → 스크립트 속성)
- *   GEMINI_API_KEY  필수. Google AI Studio에서 발급
- *   GEMINI_MODEL    선택. 기본값 gemini-3.8-flash
- *   SHEET_URL       선택. 비우면 이 스크립트가 붙어 있는 스프레드시트를 씀
+ * 스크립트 속성 (프로젝트 설정 → 스크립트 속성). AI 키는 둘 중 하나만 있어도 되고, 둘 다 있으면 Claude를 쓴다
+ *   ANTHROPIC_API_KEY  Claude API 키 (platform.claude.com에서 발급)
+ *   CLAUDE_MODEL       선택. 기본값 claude-opus-5-5
+ *   GEMINI_API_KEY     Gemini API 키 (Google AI Studio에서 발급). Claude 키가 없을 때 사용
+ *   GEMINI_MODEL       선택. 기본값 gemini-3.8-flash
+ *   SHEET_URL          선택. 비우면 이 스크립트가 붙어 있는 스프레드시트를 씀
  *
  * 처음 한 번: setupSheets 실행 → 탭과 1행 헤더 생성, foods 탭 채움
  * 코드를 고친 뒤에는 [배포 → 배포 관리 → 편집 → 새 버전]으로 다시 배포해야 반영된다.
- * 사진은 Gemini로 보내 분석만 하고 어디에도 저장하지 않는다.
+ * 사진은 AI API로 보내 분석만 하고 어디에도 저장하지 않는다.
  * 공개 시트의 tab_final에는 이메일을 가려서(he****@naver.com) 남기고, 원래 주소는
  * setupSheets가 만든 비공개 시트(스크립트 속성 PRIVATE_SHEET_ID)에만 남긴다.
  */
 
 var DEFAULT_MODEL = "gemini-3.8-flash";
+var DEFAULT_CLAUDE_MODEL = "claude-opus-5-5";
 
 var TABS = {
   visitors:  ["id", "landingUrl", "ip", "referer", "time_stamp", "utm", "device"],
@@ -79,17 +82,18 @@ function setupSheets() {
   }
 }
 
-/* Gemini 연결 확인용: 편집기에서 실행하면 로그에 결과가 찍힌다 */
-function testGemini() {
-  var out = callGemini_([{ text: "한국어로 '연결됐어요'라고만 답하세요." }], null);
-  Logger.log(out);
+/* AI 연결 확인용: 편집기에서 실행하면 로그에 결과가 찍힌다 (Claude 키가 있으면 Claude, 없으면 Gemini) */
+function testAI() {
+  var out = callLLM_([{ text: "한국어로 '연결됐어요'라고만 답하세요." }], null);
+  Logger.log(provider_() + " " + model_() + " → " + JSON.stringify(out));
 }
+function testGemini() { testAI(); }
 
 /* ---------- GET (수업 코드 방식) ---------- */
 function doGet(req) {
   var action = req.parameter.action;
   if (action === "ping") {
-    return json_({ ok: true, model: model_(), hasKey: !!key_(), foods: FOODS.length });
+    return json_({ ok: true, provider: provider_(), model: model_(), hasKey: !!key_(), foods: FOODS.length });
   }
   if (action === "update" || action === "delete" ||
       (action === "insert" && GET_WRITABLE.indexOf(req.parameter.table) < 0)) {
@@ -121,7 +125,7 @@ function doPost(e) {
       case "phrase":  return json_(phrase_(body));
       case "insert":  return json_(insertRow_(body.table, body.data));
       case "reviews": return json_(reviews_());
-      case "ping":    return json_({ ok: true, model: model_(), hasKey: !!key_(), foods: FOODS.length });
+      case "ping":    return json_({ ok: true, provider: provider_(), model: model_(), hasKey: !!key_(), foods: FOODS.length });
       default:        return json_({ ok: false, error: "unknown_action" });
     }
   } catch (err) {
@@ -173,7 +177,7 @@ function analyzeMeal_(body) {
     { inline_data: { mime_type: body.mime || "image/jpeg", data: body.image } },
     { text: prompt }
   ];
-  var res = callGemini_(parts, schema);
+  var res = callLLM_(parts, schema);
   if (!res.ok) return res;
 
   var parsed;
@@ -232,12 +236,89 @@ function phrase_(body) {
     "현재 증상: " + String(body.symptom || "없음").slice(0, 20) + "\n" +
     "남은 단백질: " + Number(body.remaining || 0) + "g\n" +
     "추천 음식: " + items.join(", ");
-  var res = callGemini_([{ text: prompt }], null);
+  var res = callLLM_([{ text: prompt }], null);
   if (!res.ok) return res;
   return { ok: true, text: stripFence_(res.text).replace(/\s+/g, " ").trim().slice(0, 120) };
 }
 
-/* ---------- Gemini 호출 ---------- */
+/* ---------- AI 호출: ANTHROPIC_API_KEY가 있으면 Claude, 없으면 Gemini ----------
+ * parts는 Gemini 형식([{inline_data:{mime_type,data}}, {text}])으로 받고, Claude로 보낼 때 바꾼다.
+ * schema도 Gemini 형식(type 대문자)으로 하나만 두고, Claude용 JSON Schema는 jsonSchema_로 만든다. */
+function callLLM_(parts, schema) {
+  return provider_() === "claude" ? callClaude_(parts, schema) : callGemini_(parts, schema);
+}
+
+function callClaude_(parts, schema) {
+  var model = model_();
+  var content = parts.map(function (p) {
+    if (p.inline_data) {
+      return { type: "image", source: { type: "base64", media_type: p.inline_data.mime_type, data: p.inline_data.data } };
+    }
+    return { type: "text", text: p.text };
+  });
+  var payload = {
+    model: model,
+    max_tokens: 8000,
+    messages: [{ role: "user", content: content }],
+    // 사진 속 음식 고르기·한 줄 문장이라 깊은 추론이 필요 없어 effort는 low (응답 시간 단축)
+    output_config: { effort: "low" },
+    // 안전 분류기가 요청을 거절하면 서버가 같은 요청을 다른 모델로 다시 돌린다
+    fallbacks: "default"
+  };
+  if (schema) payload.output_config.format = { type: "json_schema", schema: jsonSchema_(schema) };
+
+  var resp = fetchClaude_(payload, "server-side-fallback-2026-07-01");
+  if (resp.code === 400) {
+    // 계정·모델이 fallbacks를 받지 않으면 빼고, 그래도 안 되면 구조화 출력 없이 한 번 더
+    delete payload.fallbacks;
+    resp = fetchClaude_(payload, null);
+    if (resp.code === 400 && schema) {
+      delete payload.output_config.format;
+      resp = fetchClaude_(payload, null);
+    }
+  }
+  if (resp.code !== 200) {
+    return { ok: false, error: "claude_" + resp.code, detail: String(resp.body).slice(0, 300) };
+  }
+  var data = JSON.parse(resp.body);
+  if (data.stop_reason === "refusal") return { ok: false, error: "refused" };
+  if (data.stop_reason === "max_tokens") return { ok: false, error: "max_tokens" };
+  // 생각 블록이 앞에 올 수 있으므로 text 블록만 모은다
+  var text = (data.content || []).filter(function (b) { return b.type === "text"; })
+    .map(function (b) { return b.text; }).join("");
+  if (!text) return { ok: false, error: "empty_output" };
+  return { ok: true, text: text, model: data.model || model };
+}
+
+function fetchClaude_(payload, beta) {
+  var headers = { "x-api-key": key_(), "anthropic-version": "2026-10-21" };
+  if (beta) headers["anthropic-beta"] = beta;
+  var r = UrlFetchApp.fetch("https://api.anthropic.com/v1/messages", {
+    method: "post",
+    contentType: "application/json",
+    headers: headers,
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+  return { code: r.getResponseCode(), body: r.getContentText() };
+}
+
+/* Gemini 형식 스키마 → JSON Schema (type 소문자, 객체는 모든 속성 required + additionalProperties false) */
+function jsonSchema_(s) {
+  var out = {};
+  var t = String(s.type || "").toLowerCase();
+  if (t) out.type = t;
+  if (s.enum) out.enum = s.enum;
+  if (t === "object") {
+    out.properties = {};
+    for (var k in s.properties) out.properties[k] = jsonSchema_(s.properties[k]);
+    out.required = Object.keys(s.properties);
+    out.additionalProperties = false;
+  }
+  if (t === "array") out.items = jsonSchema_(s.items);
+  return out;
+}
+
 function callGemini_(parts, schema) {
   var model = model_();
   var url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
@@ -386,12 +467,22 @@ function db_() {
   return url ? SpreadsheetApp.openByUrl(url) : SpreadsheetApp.getActiveSpreadsheet();
 }
 
+function provider_() {
+  var p = PropertiesService.getScriptProperties();
+  if (p.getProperty("ANTHROPIC_API_KEY")) return "claude";
+  if (p.getProperty("GEMINI_API_KEY")) return "gemini";
+  return "";
+}
+
 function key_() {
-  return PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY") || "";
+  var p = PropertiesService.getScriptProperties();
+  return (provider_() === "claude" ? p.getProperty("ANTHROPIC_API_KEY") : p.getProperty("GEMINI_API_KEY")) || "";
 }
 
 function model_() {
-  return PropertiesService.getScriptProperties().getProperty("GEMINI_MODEL") || DEFAULT_MODEL;
+  var p = PropertiesService.getScriptProperties();
+  if (provider_() === "claude") return p.getProperty("CLAUDE_MODEL") || DEFAULT_CLAUDE_MODEL;
+  return p.getProperty("GEMINI_MODEL") || DEFAULT_MODEL;
 }
 
 function json_(obj) {

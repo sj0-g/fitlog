@@ -10,7 +10,7 @@
 | 소개 페이지 (중간발표 랜딩) | https://fitlog-glp.netlify.app |
 | DB (Google Sheets, 공개 보기) | https://docs.google.com/spreadsheets/d/1YjCLmnRgs16C_qox25-zEn2T3OvqeFzBq4FprLyjTNg/edit?usp=sharing |
 
-> 핏로그는 진단, 처방, 용량 조언을 하지 않습니다. 사진은 Google Gemini API로 보내 분석만 하고 핏로그에는 저장하지 않습니다. 공개 시트에는 이름 없이 무작위 쿠키 id로 기록하고, 이메일은 가려서(`he****@naver.com`) 남깁니다.
+> 핏로그는 진단, 처방, 용량 조언을 하지 않습니다. 사진은 AI API(기본 Anthropic Claude, 키가 없으면 Google Gemini)로 보내 분석만 하고 핏로그에는 저장하지 않습니다. 공개 시트에는 이름 없이 무작위 쿠키 id로 기록하고, 이메일은 가려서(`he****@naver.com`) 남깁니다.
 
 ---
 
@@ -26,7 +26,7 @@
 | --- | --- | --- |
 | 1 | 체중·마지막 투여일·약·용량 입력 → 하루 단백질 목표(체중 1kg당 1.2g, 수정 가능) | 화면 |
 | 2 | 사진을 1024px JPEG로 줄여 전송 | 화면 (Canvas) |
-| 3 | Gemini가 음식 이름(정해진 100개 목록 중 하나), 담긴 양(g), 먹은 비율만 JSON으로 반환 | Apps Script → Gemini |
+| 3 | Claude(또는 Gemini)가 음식 이름(정해진 100개 목록 중 하나), 담긴 양(g), 먹은 비율만 JSON으로 반환 | Apps Script → Claude API |
 | 4 | 단백질 = 100g당 단백질(식약처 데이터) × 담긴 양 × 먹은 비율. AI는 영양값을 만들지 않음 | Apps Script, 화면 |
 | 5 | 틀린 음식·양은 사용자가 고침 (Fuse.js 유사도 검색) | 화면 |
 | 6 | 증상 선택 → 규칙으로 후보를 거르고 3가지 추천, 위험 증상이면 추천 대신 상담 안내 | 화면 (`rules.js`) |
@@ -38,7 +38,7 @@
 flowchart LR
   U["휴대폰 브라우저"] -->|"app.html, foods.json"| N["Netlify 정적 호스팅 (site/)"]
   U -->|"POST analyze: 축소한 사진"| A["Google Apps Script 웹 앱 (backend/Code.gs)"]
-  A -->|"이미지 + JSON Schema"| G["Gemini API (gemini-3.8-flash)"]
+  A -->|"이미지 + JSON Schema"| G["Claude API (claude-opus-5-5)<br>키가 없으면 Gemini API"]
   G -->|"음식 이름·양·먹은 비율"| A
   A -->|"Foods.gs 값으로 계산한 단백질"| U
   U -->|"POST insert: 기록"| A
@@ -48,7 +48,7 @@ flowchart LR
 
 - **프론트:** HTML·CSS·JavaScript(빌드 없음), Netlify 배포. Fuse.js 7.0.0(음식 검색), Chart.js 4.4.1(최근 7일 그래프)
 - **백엔드:** Google Apps Script 웹 앱. `doGet`은 수업 코드 방식(read/insert/update/delete), `doPost`는 사진 분석·추천 문장·기록
-- **AI:** Gemini API 이미지 입력 + 구조화 출력(`responseSchema`, 음식 이름은 enum). 키는 Apps Script 스크립트 속성에만 저장
+- **AI:** Claude API(Messages, `claude-opus-5-5`) 이미지 입력 + 구조화 출력(`output_config.format` JSON Schema, 음식 이름은 enum), effort `low`로 응답 시간을 줄이고, 안전 분류기가 거절하면 서버가 다른 모델로 다시 돌리는 `fallbacks: "default"` 사용. `ANTHROPIC_API_KEY`가 없고 `GEMINI_API_KEY`만 있으면 같은 스키마로 Gemini API(`responseSchema`)를 씀. 키는 Apps Script 스크립트 속성에만 저장
 - **데이터:** 식약처 「전국통합식품영양성분정보」 표준데이터(공공데이터포털)에서 음식 100개를 추림
 - **DB:** Google Sheets
 
@@ -73,7 +73,7 @@ analysis/
 tools/
   fetch_mfds.py            공공데이터포털에서 식약처 데이터 받기
   build_foods.py           음식 100개 고르기 → foods.csv / foods.json / Foods.gs
-  test_backend.js          Code.gs 점검 (Apps Script 없이 Node로, Gemini는 가짜 응답)
+  test_backend.js          Code.gs 점검 (Apps Script 없이 Node로, Claude·Gemini는 가짜 응답)
   test_rules.js            추천 규칙 점검
 netlify.toml               publish = "site"
 ```
@@ -115,15 +115,15 @@ VS Code Live Server로 `site/app.html`을 열어도 됩니다. `localhost`에서
 2. **Apps Script 붙이기:** 시트 메뉴 `확장 프로그램 → Apps Script`
    - 기본 `Code.gs` 내용을 지우고 `backend/Code.gs`를 붙여 넣습니다.
    - `+ → 스크립트`로 파일 `Foods`를 하나 더 만들고 `backend/Foods.gs`를 붙여 넣습니다.
-3. **Gemini 키 넣기:** https://aistudio.google.com/apikey 에서 키를 발급합니다. Apps Script `프로젝트 설정(톱니바퀴) → 스크립트 속성 → 속성 추가`에서 이름 `GEMINI_API_KEY`, 값에 키를 넣습니다.
+3. **AI 키 넣기:** Claude API 키(https://platform.claude.com 의 API Keys)를 발급해 Apps Script `프로젝트 설정(톱니바퀴) → 스크립트 속성 → 속성 추가`에서 이름 `ANTHROPIC_API_KEY`, 값에 키를 넣습니다. Gemini를 쓰려면 https://aistudio.google.com/apikey 키를 `GEMINI_API_KEY`로 넣습니다(둘 다 있으면 Claude).
 4. **탭 만들기:** 편집기 위쪽 함수 목록에서 `setupSheets`를 골라 실행합니다. 권한 요청을 승인하면 `visitors`, `tab_final`, `users`, `meals`, `symptoms`, `events`, `foods`, `reviews` 탭이 생기고 `foods`에 음식 100개가 채워집니다. 이미 있는 탭에 새 열이 생긴 경우(예: `events.variant`)에는 헤더만 오른쪽 끝에 더하고 기존 값은 그대로 둡니다.
-5. **연결 확인 (선택):** `testGemini`를 실행하면 실행 로그에 Gemini 응답이 찍힙니다.
+5. **연결 확인 (선택):** `testAI`를 실행하면 실행 로그에 어떤 AI·모델로 연결됐는지와 응답이 찍힙니다.
 6. **웹 앱 배포:** `배포 → 새 배포 → 유형: 웹 앱`, 실행 계정 **나**, 액세스 **모든 사용자** → 배포. 나온 `https://script.google.com/macros/s/…/exec` 주소를 복사합니다.
 7. **화면에 주소 넣기:** `site/js/config.js`의 `API_URL`을 이 주소로 바꿉니다.
 8. **확인:**
    ```bash
    curl -L "https://script.google.com/macros/s/<배포ID>/exec?action=ping"
-   # {"ok":true,"model":"gemini-3.8-flash","hasKey":true,"foods":100}
+   # {"ok":true,"provider":"claude","model":"claude-opus-5-5","hasKey":true,"foods":100}
    ```
 9. **프론트 배포:** 아래 둘 중 하나
    - https://app.netlify.com/drop 에 `site` 폴더를 끌어다 놓기
@@ -144,7 +144,9 @@ API를 손으로 시험하려면 Postman에서 `tools/fitlog.postman_collection.
 
 | 이름 | 필수 | 설명 |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | 예 | Google AI Studio에서 발급한 키. 브라우저에는 노출되지 않음 |
+| `ANTHROPIC_API_KEY` | 둘 중 하나 | Claude API 키. 있으면 Claude를 씀. 브라우저에는 노출되지 않음 |
+| `CLAUDE_MODEL` | 아니요 | 기본값 `claude-opus-5-5` |
+| `GEMINI_API_KEY` | 둘 중 하나 | Google AI Studio 키. Claude 키가 없을 때 씀 |
 | `GEMINI_MODEL` | 아니요 | 기본값 `gemini-3.8-flash` |
 | `SHEET_URL` | 아니요 | 비우면 Apps Script가 붙어 있는 시트를 씀 |
 | `PRIVATE_SHEET_ID` | 자동 | `setupSheets`가 내 드라이브에 만든 비공개 시트 「핏로그 이메일 (비공개)」의 id. 이메일 원본은 여기에만 저장 |
@@ -159,7 +161,7 @@ API를 손으로 시험하려면 Postman에서 `tools/fitlog.postman_collection.
 
 ```json
 {
-  "ok": true, "is_food": true, "protein_g": 25.1, "model": "gemini-3.8-flash", "ms": 4210,
+  "ok": true, "is_food": true, "protein_g": 25.1, "model": "claude-opus-5-5", "ms": 4210,
   "items": [
     {"name": "고등어구이", "food_id": "f063", "label": "고등어 구이", "grams": 110, "eaten": 1,
      "confidence": 0.8, "prot_100": 9.51, "protein": 10.5, "kcal": 156}
@@ -167,7 +169,7 @@ API를 손으로 시험하려면 Postman에서 `tools/fitlog.postman_collection.
 }
 ```
 
-실패하면 `{"ok": false, "error": "no_key" | "rate_limited" | "bad_image" | "gemini_429" | ...}`. 화면은 오류를 보여 주고 직접 고르기로 넘어갈 수 있게 합니다.
+실패하면 `{"ok": false, "error": "no_key" | "rate_limited" | "bad_image" | "refused" | "claude_429" | "gemini_429" | ...}`. 화면은 오류를 보여 주고 직접 고르기로 넘어갈 수 있게 합니다.
 
 **추천 문장** `{"action":"phrase","id":"…","symptom":"메스꺼움","remaining":38,"items":[{"name":"달걀찜","amount":"110g","protein":12.2}]}` → `{"ok":true,"text":"…"}` (선택 기능, 실패해도 화면은 그대로)
 
@@ -244,9 +246,11 @@ python tools/build_foods.py --raw raw
 | --- | --- |
 | 화면에 "서버에 연결하지 못했어요" | `config.js` 주소가 틀렸거나, 웹 앱 액세스가 '모든 사용자'가 아님 |
 | 고친 코드가 반영되지 않음 | Apps Script에서 **새 버전**으로 다시 배포해야 함 |
-| `no_key` | 스크립트 속성 `GEMINI_API_KEY`가 비어 있음 |
-| `gemini_404` | 모델 이름이 바뀜 → 스크립트 속성 `GEMINI_MODEL`에 현재 모델 이름 |
-| `gemini_429` 또는 `rate_limited` | 무료 사용량 또는 앱의 횟수 제한 초과. 잠시 뒤 다시 시도 |
+| `no_key` | 스크립트 속성 `ANTHROPIC_API_KEY`(또는 `GEMINI_API_KEY`)가 비어 있음 |
+| `claude_401` | Claude 키가 틀렸거나 지워짐 |
+| `claude_404`, `gemini_404` | 모델 이름이 바뀜 → 스크립트 속성 `CLAUDE_MODEL` / `GEMINI_MODEL`에 현재 모델 이름 |
+| `claude_429`, `claude_529`, `gemini_429`, `rate_limited` | 사용량 한도·일시 과부하 또는 앱의 횟수 제한. 잠시 뒤 다시 시도 |
+| `refused` | 안전 분류기가 사진 요청을 거절(대체 모델도 거절). 음식 사진이 아닌 경우가 대부분 |
 | 아이폰 HEIC 사진이 PC 크롬에서 안 열림 | 휴대폰 브라우저에서 올리거나 JPEG로 저장 |
 
 ## 13. 출처와 고지
