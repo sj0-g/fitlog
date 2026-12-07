@@ -23,6 +23,7 @@
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-bowl" viewBox="0 0 48 48"><path d="M8 22h32a16 16 0 0 1-32 0z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M18 14c0-3 3-3 3-6M26 14c0-3 3-3 3-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M14 40h20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.2v.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
 </svg>
 
@@ -122,6 +123,10 @@
           <span><strong>다음 끼니 추천 받기</strong><em id="next-sub">몸 상태를 고르면 세 가지를 골라 드려요</em></span>
           <svg class="chev"><use href="#i-back"/></svg>
         </button>
+        <button class="card next" id="btn-eye">
+          <span><strong>눈 변화 자가 확인</strong><em id="eye-sub">한쪽 눈씩 격자를 보고 1분이면 끝나요</em></span>
+          <svg class="chev"><use href="#i-back"/></svg>
+        </button>
 
         <div class="sec-head"><h3>최근 7일</h3><span class="legend"><i></i>목표</span></div>
         <div class="card chart-card"><div class="chart-box"><canvas id="week-chart" aria-label="최근 7일 단백질 그래프"></canvas></div></div>
@@ -190,6 +195,25 @@
       </div>
       <div class="dock">
         <button class="btn" id="btn-recommend">다음 끼니 추천 받기</button>
+      </div>
+    </section>
+
+    <!-- 눈 변화 자가 확인 (암슬러 격자 방식) -->
+    <section class="view" data-view="eye">
+      <div class="body">
+        <div id="eye-test">
+          <p class="eye-step" id="eye-step">1 / 2</p>
+          <h2 class="title sm" id="eye-title">왼쪽 눈</h2>
+          <p class="desc sm" id="eye-desc"></p>
+          <div class="amsler" id="amsler" role="group" aria-label="격자. 비거나 흐리거나 휘어 보이는 칸을 눌러 표시"></div>
+          <p class="eye-count" id="eye-count">표시한 칸 없음</p>
+        </div>
+        <div id="eye-result" hidden></div>
+        <div id="eye-history"></div>
+        <p class="foot">격자 자가 확인은 시력 검사나 진단을 대신하지 않아요. 결과와 상관없이 한쪽 눈이 갑자기 흐려지거나 시야 일부가 가려지면 바로 안과 진료를 받으세요.</p>
+      </div>
+      <div class="dock">
+        <button class="btn" id="btn-eye-next">다 고르게 보여요</button>
       </div>
     </section>
 

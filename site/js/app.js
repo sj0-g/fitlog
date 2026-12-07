@@ -95,10 +95,10 @@
     try {
       var s = JSON.parse(localStorage.getItem(STORE_KEY));
       if (s && typeof s === "object") {
-        return { profile: s.profile || null, meals: s.meals || [], symptoms: s.symptoms || [], reviewed: !!s.reviewed };
+        return { profile: s.profile || null, meals: s.meals || [], symptoms: s.symptoms || [], reviewed: !!s.reviewed, eyeChecks: s.eyeChecks || [] };
       }
     } catch (e) { /* 무시 */ }
-    return { profile: null, meals: [], symptoms: [], reviewed: false };
+    return { profile: null, meals: [], symptoms: [], reviewed: false, eyeChecks: [] };
   }
   function save() {
     var cut = R.dayKey(new Date(Date.now() - 90 * 86400000));
@@ -186,7 +186,7 @@
   }
 
   /* ---------- 화면 전환 ---------- */
-  var TITLES = { analyze: "식사 확인", symptom: "다음 끼니", result: "다음 끼니 추천" };
+  var TITLES = { analyze: "식사 확인", symptom: "다음 끼니", result: "다음 끼니 추천", eye: "눈 변화 자가 확인" };
   function show(name) {
     $$(".view").forEach(function (v) { v.classList.toggle("on", v.getAttribute("data-view") === name); });
     var sub = name !== "home" && name !== "onboard";
@@ -297,6 +297,7 @@
     var left = remaining();
     $("#today-left").textContent = left > 0 ? left + "g 남았어요" : "오늘 목표를 채웠어요";
     $("#next-sub").textContent = left > 0 ? "남은 " + left + "g을 몸 상태에 맞춰 골라 드려요" : "오늘 목표는 채웠어요. 몸 상태만 확인해도 돼요";
+    $("#eye-sub").textContent = eyeSub();
 
     var meals = todayMeals();
     $("#meal-list").innerHTML = meals.length ? meals.map(function (m) {
@@ -793,6 +794,119 @@
     }).join("");
     show("symptom");
   }
+  /* ---------- 눈 변화 자가 확인 (암슬러 격자 방식) ----------
+   * 한쪽 눈씩 가리고 가운데 점을 보며 비거나 흐리거나 휘어 보이는 칸을 표시한다.
+   * 진단이 아니라 변화를 알아차리기 위한 기록이다. 격자는 이 기기에만 저장하고, 시트에는 표시한 칸 수만 남긴다.
+   * 근거와 한계: README 9장 (휴대폰 격자 검사는 GLP-1 관련 시신경 이상 발견 정확도가 검증되지 않았다) */
+  var EYE_N = 10;           // 누르는 칸은 10x10 (선은 20x20)
+  var eye = null;
+  function eyeDate(d) { var p = d.split("-"); return parseInt(p[1], 10) + "월 " + parseInt(p[2], 10) + "일"; }
+  function eyeSub() {
+    var list = state.eyeChecks;
+    if (!list.length) return "한쪽 눈씩 격자를 보고 1분이면 끝나요";
+    var last = list[list.length - 1], d = R.daysSince(last.date), n = last.L.length + last.R.length;
+    return (d === 0 ? "오늘" : d + "일 전") + " 확인 · " + (n ? "표시한 칸 " + n + "개" : "고르게 보였어요") + (d >= 7 ? " · 다시 확인할 때예요" : "");
+  }
+  function miniGrid(m) {
+    var html = "";
+    for (var i = 0; i < EYE_N * EYE_N; i++) html += "<i" + (m.indexOf(i) >= 0 ? ' class="on"' : "") + "></i>";
+    return '<div class="mini-grid" aria-hidden="true">' + html + "</div>";
+  }
+  function diffText(d) { return d === 0 ? "같음" : d > 0 ? d + "칸 늘어남" : (-d) + "칸 줄어듦"; }
+  function openEye() {
+    eye = { step: 0, marks: [[], []] };
+    show("eye");
+    renderEye();
+    track("eye_open");
+  }
+  function renderEye() {
+    var done = eye.step >= 2;
+    $("#eye-test").hidden = done;
+    $("#eye-result").hidden = !done;
+    if (!done) {
+      var side = eye.step === 0 ? "왼쪽" : "오른쪽", cover = eye.step === 0 ? "오른쪽" : "왼쪽";
+      $("#eye-step").textContent = (eye.step + 1) + " / 2";
+      $("#eye-title").textContent = side + " 눈";
+      $("#eye-desc").textContent = "휴대폰을 30cm쯤 떨어뜨리고, 평소 쓰는 안경은 쓴 채로 " + cover +
+        " 눈을 손바닥으로 가려 주세요. 가운데 점만 바라보면서 선이 끊기거나 비거나 휘어 보이는 칸을 눌러 표시해요.";
+      var m = eye.marks[eye.step], cells = "";
+      for (var i = 0; i < EYE_N * EYE_N; i++) {
+        cells += '<button type="button" class="eye-cell' + (m.indexOf(i) >= 0 ? " on" : "") + '" data-cell="' + i +
+          '" aria-label="' + (Math.floor(i / EYE_N) + 1) + "행 " + (i % EYE_N + 1) + '열"></button>';
+      }
+      $("#amsler").innerHTML = cells + '<i class="dot" aria-hidden="true"></i>';
+      $("#eye-history").innerHTML = "";
+    } else {
+      renderEyeResult();
+      renderEyeHistory();
+    }
+    updateEyeCount();
+    var body = $('.view[data-view="eye"] .body');
+    if (body) body.scrollTop = 0;
+  }
+  function updateEyeCount() {
+    if (eye.step >= 2) { $("#btn-eye-next").textContent = "오늘 화면으로"; return; }
+    var n = eye.marks[eye.step].length;
+    $("#eye-count").textContent = n ? "표시한 칸 " + n + "개" : "표시한 칸 없음";
+    $("#btn-eye-next").textContent = n ? "표시한 " + n + "칸으로 " + (eye.step === 0 ? "다음 눈" : "결과 보기") : "다 고르게 보여요";
+  }
+  function saveEye() {
+    var num = function (a, b) { return a - b; };
+    var rec = { date: todayKey(), L: eye.marks[0].slice().sort(num), R: eye.marks[1].slice().sort(num) };
+    state.eyeChecks.push(rec);
+    if (state.eyeChecks.length > 20) state.eyeChecks = state.eyeChecks.slice(-20);
+    save();
+    track("eye_check", "L" + rec.L.length + "R" + rec.R.length);
+  }
+  function renderEyeResult() {
+    var list = state.eyeChecks, cur = list[list.length - 1], prev = list.length > 1 ? list[list.length - 2] : null;
+    var html;
+    if (cur.L.length + cur.R.length) {
+      html = '<div class="card stop"><svg class="stop-ic"><use href="#i-alert"/></svg><h2>표시한 칸이 있어요</h2>' +
+        "<p>왼쪽 눈 " + cur.L.length + "칸, 오른쪽 눈 " + cur.R.length + "칸이 비거나 흐리거나 휘어 보였어요. " +
+        "격자가 이렇게 보이는 건 여러 눈 질환에서 나타날 수 있고, 원인은 안과 검사로만 알 수 있어요.</p>" +
+        "<p>처음 보이는 변화라면 가까운 안과에서 확인해 보세요. 한쪽 눈이 갑자기 흐려지거나 아래쪽 등 일부가 가려졌다면 " +
+        "GLP-1 치료제에서 매우 드물게 보고된 시신경 이상(NAION)일 수 있으니 오늘 진료를 받고 처방한 의료진에게도 알려 주세요.</p></div>";
+    } else {
+      html = '<div class="card info"><span class="k">오늘 확인</span><p>두 눈 모두 격자가 고르게 보였어요. ' +
+        "일주일에 한 번쯤 같은 방법으로 확인하면 변화를 알아차리기 쉬워요.</p></div>";
+    }
+    if (prev) {
+      html += '<p class="eye-compare">' + eyeDate(prev.date) + " 확인과 비교 · 왼쪽 " + diffText(cur.L.length - prev.L.length) +
+        ", 오른쪽 " + diffText(cur.R.length - prev.R.length) + "</p>";
+    }
+    html += '<div class="eye-pair"><div>' + miniGrid(cur.L) + "<span>왼쪽 눈</span></div><div>" + miniGrid(cur.R) + "<span>오른쪽 눈</span></div></div>";
+    $("#eye-result").innerHTML = html;
+  }
+  function renderEyeHistory() {
+    var list = state.eyeChecks.slice(0, -1).slice(-5).reverse();
+    if (!list.length) { $("#eye-history").innerHTML = ""; return; }
+    $("#eye-history").innerHTML = '<div class="sec-head"><h3>지난 기록</h3></div><div class="card list">' + list.map(function (c) {
+      var n = c.L.length + c.R.length;
+      return '<div class="row eye-row"><div class="main"><div class="name">' + eyeDate(c.date) + '</div><div class="meta">' +
+        (n ? "왼쪽 " + c.L.length + "칸 · 오른쪽 " + c.R.length + "칸 표시" : "두 눈 모두 고르게 보임") + "</div></div>" +
+        miniGrid(c.L) + miniGrid(c.R) + "</div>";
+    }).join("") + "</div>";
+  }
+  function bindEye() {
+    $("#btn-eye").addEventListener("click", openEye);
+    $("#amsler").addEventListener("click", function (e) {
+      var c = e.target.closest("[data-cell]");
+      if (!c || !eye || eye.step >= 2) return;
+      var i = parseInt(c.getAttribute("data-cell"), 10), m = eye.marks[eye.step], k = m.indexOf(i);
+      if (k >= 0) m.splice(k, 1); else m.push(i);
+      c.classList.toggle("on", k < 0);
+      updateEyeCount();
+    });
+    $("#btn-eye-next").addEventListener("click", function () {
+      if (!eye) return;
+      if (eye.step >= 2) { goHome(); return; }
+      eye.step++;
+      if (eye.step === 2) saveEye();
+      renderEye();
+    });
+  }
+
   function bindSymptom() {
     $("#sym-chips").addEventListener("click", function (e) {
       var b = e.target.closest("[data-sym]");
@@ -966,6 +1080,7 @@
     bindAnalyze();
     bindSheet();
     bindSymptom();
+    bindEye();
     track("visit", document.referrer || "");
     loadReviews();
     fetch("data/foods.json").then(function (r) { return r.json(); }).then(function (list) {

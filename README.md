@@ -196,7 +196,7 @@ curl -L -H "Content-Type: text/plain" -d '{"action":"insert","table":"events","d
 | `users` | id, server_time, weight, dose_date, drug, dose, goal_g, utm, device | 시작하기 |
 | `meals` | id, server_time, source, items, protein_g, kcal, ai_ms, edited | 식사 기록 (사진은 저장하지 않음) |
 | `symptoms` | id, server_time, symptom, days_since_dose, remaining_g, recommended | 추천 요청 |
-| `events` | id, server_time, utm, event, value, device, page, variant | 퍼널 이벤트: visit, onboard_done, photo_pick, analyze_ok, analyze_fail, meal_saved, recommend, redflag, helpful, email, sample_view(예시 사진 열람), sample_cta(예시에서 '내 식사 사진 올리기'), review(후기 남김, value는 글자 수). variant는 A/B 그룹 |
+| `events` | id, server_time, utm, event, value, device, page, variant | 퍼널 이벤트: visit, onboard_done, photo_pick, analyze_ok, analyze_fail, meal_saved, recommend, redflag, helpful, email, sample_view(예시 사진 열람), sample_cta(예시에서 '내 식사 사진 올리기'), review(후기 남김, value는 글자 수), eye_open·eye_check(눈 자가 확인, value는 `L표시칸R표시칸`). variant는 A/B 그룹 |
 | `foods` | id, name, aliases, cat, tags, serving_g, prot, kcal, fat, basis | 음식 100개 |
 | `reviews` | id, server_time, text, meals, utm, device, variant, show | 한 줄 후기. `meals`는 남길 때까지 기록한 식사 수. **승인:** 시트에서 `show` 칸에 1을 넣거나 체크하면 1분 안에 시작 화면에 나옵니다. 욕설·광고·개인정보가 있는 글만 거르고, 좋은 후기만 골라 올리지 않습니다. 팀원 본인이 쓴 후기는 올리지 않습니다 |
 
@@ -209,6 +209,8 @@ curl -L -H "Content-Type: text/plain" -d '{"action":"insert","table":"events","d
 - 고르는 법: 남은 단백질을 2~3가지로 나눈 양에 가까운 음식부터, 부드러운 음식 등 증상에 맞는 꼬리표에 가산점, 오늘 먹은 음식은 감점, 같은 종류(달걀·두부·유제품·생선 등)는 하나만
 - 위험 증상(심한 복통 지속, 멈추지 않는 구토, 오른쪽 윗배 통증·황달, 얼굴 부기·호흡 곤란, 한쪽 눈이 갑자기 흐려지거나 일부가 안 보임)은 음식 추천을 멈추고 상담 안내
 - 시력 항목 근거: EMA PRAC(2025)가 세마글루타이드의 매우 드문 이상반응으로 NAION(비동맥염성 전방 허혈성 시신경병증)을 분류했고, FDA(2026-11)는 GLP-1 계열 전체 라벨에 경고를 요구했다. 공통 권고는 '갑작스러운 시력 변화는 바로 진료'이므로 증상 신고 항목으로만 넣었다. 휴대폰 시력·격자 자가검사는 NAION 발견 정확도가 검증되지 않았고(NAION 환자의 절반은 시력이 0.3 이상으로 유지되어 시력표로 놓치기 쉬움) 진단처럼 보일 수 있어 넣지 않았다
+- **눈 변화 자가 확인(홈 화면 카드):** 암슬러 격자 방식으로 한쪽 눈씩 가리고 가운데 점을 보며 비거나 흐리거나 휘어 보이는 칸을 눌러 표시한다. 기록은 날짜별로 이 기기에만 남고(격자 칸 위치), 지난 확인과 칸 수를 비교해 보여 준다. 표시한 칸이 있으면 안과 진료 안내, 없으면 주 1회 확인을 권한다. 시트에는 `eye_check` 이벤트로 칸 수(`L0R0`)만 남긴다.
+  - 한계: 표준 암슬러 격자는 중심부 결손에 대한 민감도가 68% 수준이고(녹내장 연구), GLP-1 관련 시신경 이상(NAION) 발견 정확도는 검증된 바 없다. 그래서 화면에 '진단을 대신하지 않는다'와 '갑자기 흐려지면 결과와 상관없이 바로 진료'를 함께 적었다. NAION은 한쪽 눈에 오고 다른 눈이 시야를 메워 늦게 알아차리는 경우가 있어, 한쪽 눈씩 보는 습관을 만드는 데 의미를 둔다.
 - 증상 비율·지속기간 중앙값은 식약처 위고비 허가사항의 68주 임상시험 값(오심 43.9%·8일, 설사 29.7%·3일, 구토 24.5%·2일, 변비 24.2%·47일). 사용자의 기록 일수가 중앙값보다 길면 진료 때 말하도록 안내
 
 ## 10. XyZ 가설 검정 재현

@@ -339,3 +339,22 @@ svg { width: 20px; height: 20px; flex: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- 눈 변화 자가 확인 (암슬러 격자) ---------- */
+.eye-step { font-size: 13px; font-weight: 700; color: var(--brand); margin-top: 4px; }
+.amsler { position: relative; width: 100%; max-width: 340px; aspect-ratio: 1; margin: 4px auto 0; background-color: #fff;
+  background-image: linear-gradient(to right, var(--ink) 1px, transparent 1px), linear-gradient(to bottom, var(--ink) 1px, transparent 1px);
+  background-size: 5% 5%; border: 1px solid var(--ink); display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr); }
+.eye-cell { background: transparent; border: 0; padding: 0; min-width: 0; }
+.eye-cell.on { background: rgba(25, 31, 40, .45); }
+.amsler .dot { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); pointer-events: none; }
+.eye-count { text-align: center; font-size: 14px; color: var(--g700); margin-top: 12px; }
+.mini-grid { display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr); width: 44px; height: 44px; flex: none;
+  background-color: #fff; border: 1px solid var(--g400);
+  background-image: linear-gradient(to right, var(--g200) 1px, transparent 1px), linear-gradient(to bottom, var(--g200) 1px, transparent 1px); background-size: 10% 10%; }
+.mini-grid i.on { background: var(--ink); opacity: .6; }
+.eye-row { gap: 8px; }
+.eye-pair { display: flex; gap: 24px; justify-content: center; margin: 16px 0 8px; }
+.eye-pair > div { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; color: var(--g700); }
+.eye-pair .mini-grid { width: 104px; height: 104px; }
+.eye-compare { font-size: 14px; color: var(--g700); margin: 12px 0 4px; }
