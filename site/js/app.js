@@ -983,8 +983,15 @@
       var src = function (r) { var u = URL.createObjectURL(r.blob); bodyUrls.push(u); return u; };
       var label = partLabel(body.part);
       if (!list.length) {
-        $("#body-compare").innerHTML = '<div class="card body-empty"><svg><use href="#i-camera"/></svg><strong>아직 ' + label +
-          " 사진이 없어요</strong><p>같은 장소·자세로 첫 사진을 찍어 두면, 다음부터 처음과 지금을 밀어서 비교해 보여 드려요.</p></div>";
+        // 아직 사진이 없으면 예시 이미지(실제 사용자 사진 아님)로 비교 방식을 먼저 보여 준다
+        $("#body-compare").innerHTML = '<div class="ba" id="ba"><img src="img/sample/body_after.jpg" alt="예시: 8주 뒤 사진">' +
+          '<div class="ba-before" id="ba-before"><img src="img/sample/body_before.jpg" alt="예시: 처음 사진"></div>' +
+          '<i class="ba-line" id="ba-line"></i><span class="ba-tag l">예시 · 처음</span><span class="ba-tag r">예시 · 8주 뒤</span>' +
+          '<input type="range" min="0" max="100" value="50" id="ba-range" aria-label="예시 처음과 8주 뒤 사진 비교"></div>' +
+          '<p class="ba-meta">예시 이미지예요(실제 사용자 사진이 아니에요). 사진 위를 좌우로 밀어 보세요. 아직 ' + label +
+          " 사진이 없어요. 같은 장소·자세로 첫 사진을 찍어 두면 다음부터 내 사진으로 이렇게 비교해 드려요.</p>";
+        setBa(50);
+        sweepBa();
         $("#body-strip").innerHTML = "";
         return;
       }
@@ -1017,6 +1024,32 @@
     var b = $("#ba-before"), l = $("#ba-line");
     if (b) b.style.clipPath = "inset(0 " + (100 - v) + "% 0 0)";
     if (l) l.style.left = v + "%";
+  }
+  // 예시 비교는 경계선을 한 번 좌우로 움직여, 밀면 바뀐다는 걸 먼저 보여 준다(손대면 멈춤)
+  var baSweep = 0;
+  function sweepBa() {
+    var ba = $("#ba"), r = $("#ba-range");
+    if (CALM || !ba || !r) return;
+    var id = ++baSweep, keys = [50, 80, 26, 50], seg = 650, t0 = 0;
+    var stop = function () { baSweep++; };
+    r.addEventListener("pointerdown", stop, { once: true });
+    r.addEventListener("keydown", stop, { once: true });
+    var imgs = ba.querySelectorAll("img");
+    Promise.all([].map.call(imgs, function (im) {
+      return im.complete ? 0 : new Promise(function (ok) { im.onload = im.onerror = ok; });
+    })).then(function () {
+      setTimeout(function () { requestAnimationFrame(step); }, 350);
+    });
+    function step(now) {
+      if (id !== baSweep || !document.contains(ba)) return;
+      if (!t0) t0 = now;
+      var k = Math.min((now - t0) / seg, keys.length - 1), i = Math.min(Math.floor(k), keys.length - 2), f = k - i;
+      f = f < .5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+      var v = Math.round(keys[i] + (keys[i + 1] - keys[i]) * f);
+      r.value = v;
+      setBa(v);
+      if (k < keys.length - 1) requestAnimationFrame(step);
+    }
   }
   function bindBody() {
     $("#btn-body").addEventListener("click", function () { openBody("home"); });
