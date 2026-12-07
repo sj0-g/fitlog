@@ -9,6 +9,7 @@
 | 시연 모드 (백엔드 없이 예시 결과) | https://fitlog-glp.netlify.app/app.html?mock=1 |
 | 소개 페이지 (중간발표 랜딩) | https://fitlog-glp.netlify.app |
 | DB (Google Sheets, 공개 보기) | https://docs.google.com/spreadsheets/d/1YjCLmnRgs16C_qox25-zEn2T3OvqeFzBq4FprLyjTNg/edit?usp=sharing |
+| 소스 코드 | https://github.com/sj0-g/fitlog |
 
 > 핏로그는 진단, 처방, 용량 조언을 하지 않습니다. 사진은 AI API(기본 Anthropic Claude, 키가 없으면 Google Gemini)로 보내 분석만 하고 핏로그에는 저장하지 않습니다. 공개 시트에는 이름 없이 무작위 쿠키 id로 기록하고, 이메일은 가려서(`he****@naver.com`) 남깁니다.
 
@@ -101,7 +102,7 @@ AI 키 없이 화면만 보려면 주소 끝에 `?mock=1`을 붙입니다. 사�
 ### 5-1. 화면만 로컬에서 (시연 모드)
 
 ```bash
-git clone https://github.com/2023148078/fitlog.git
+git clone https://github.com/sj0-g/fitlog.git
 cd fitlog
 python -m http.server 8000 --directory site
 # 브라우저에서 http://localhost:8000/app.html?mock=1
