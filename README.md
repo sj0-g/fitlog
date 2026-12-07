@@ -47,8 +47,14 @@ flowchart LR
   D["식약처 식품영양성분 표준데이터"] -.->|"tools/build_foods.py"| F["site/data/foods.json · backend/Foods.gs"]
 ```
 
+![핏로그 시스템 구성: 브라우저·Apps Script·외부 API 세 층과 배포 전 데이터 준비](docs/architecture.png)
+
+사진 한 장이 단백질 숫자가 되기까지 14단계입니다. AI가 맡는 것은 6~7단계(음식 이름·양·먹은 비율 고르기)뿐이고, 단백질은 8단계에서 서버가 식약처 값으로 계산합니다.
+
+![식사 사진 분석 순서도](docs/sequence.png)
+
 - **프론트:** HTML·CSS·JavaScript(빌드 없음), Netlify 배포. Fuse.js 7.0.0(음식 검색), Chart.js 4.4.1(최근 7일 그래프)
-- **백엔드:** Google Apps Script 웹 앱. `doGet`은 수업 코드 방식(read/insert/update/delete), `doPost`는 사진 분석·추천 문장·기록
+- **백엔드:** Google Apps Script 웹 앱. `doGet`은 수업 코드 방식(ping·read, insert는 소개 페이지 탭 2개만, update·delete는 막음), `doPost`는 사진 분석·추천 문장·기록·후기
 - **AI:** Claude API(Messages, `claude-opus-5-5`) 이미지 입력 + 구조화 출력(`output_config.format` JSON Schema, 음식 이름은 enum), effort `low`로 응답 시간을 줄이고, 안전 분류기가 거절하면 서버가 다른 모델로 다시 돌리는 `fallbacks: "default"` 사용. `ANTHROPIC_API_KEY`가 없고 `GEMINI_API_KEY`만 있으면 같은 스키마로 Gemini API(`responseSchema`)를 씀. 키는 Apps Script 스크립트 속성에만 저장
 - **데이터:** 식약처 「전국통합식품영양성분정보」 표준데이터(공공데이터포털)에서 음식 100개를 추림
 - **DB:** Google Sheets
@@ -76,6 +82,7 @@ tools/
   build_foods.py           음식 100개 고르기 → foods.csv / foods.json / Foods.gs
   test_backend.js          Code.gs 점검 (Apps Script 없이 Node로, Claude·Gemini는 가짜 응답)
   test_rules.js            추천 규칙 점검
+docs/                      설계 그림 (구성도·순서도·데이터 모델·실패 처리·커밋 기록)
 netlify.toml               publish = "site"
 ```
 
@@ -172,6 +179,8 @@ API를 손으로 시험하려면 Postman에서 `tools/fitlog.postman_collection.
 
 실패하면 `{"ok": false, "error": "no_key" | "rate_limited" | "bad_image" | "refused" | "claude_429" | "gemini_429" | ...}`. 화면은 오류를 보여 주고 직접 고르기로 넘어갈 수 있게 합니다.
 
+![실패 처리 경로: Claude 요청 재시도와 화면의 직접 고르기](docs/failure.png)
+
 **추천 문장** `{"action":"phrase","id":"…","symptom":"메스꺼움","remaining":38,"items":[{"name":"달걀찜","amount":"110g","protein":12.2}]}` → `{"ok":true,"text":"…"}` (선택 기능, 실패해도 화면은 그대로)
 
 **기록** `{"action":"insert","table":"events","data":{"id":"…","event":"visit","utm":"everytime"}}` → `{"ok":true}`. `server_time` 열은 서버 시각으로 자동 기록됩니다. 쓸 수 있는 탭: `users`, `meals`, `symptoms`, `events`, `tab_final`, `reviews`. `reviews`는 글을 200자로 자르고 이메일·전화번호를 가리며, 보낸 값과 상관없이 `show`를 비워 둡니다.
@@ -188,6 +197,8 @@ curl -L -H "Content-Type: text/plain" -d '{"action":"insert","table":"events","d
 ```
 
 ## 8. 시트 탭
+
+![데이터 모델: 기기에만 두는 기록, 공개 시트 8탭, 비공개 시트, events 퍼널](docs/data_model.png)
 
 | 탭 | 열 | 무엇 |
 | --- | --- | --- |
