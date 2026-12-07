@@ -214,11 +214,19 @@
   .feat.rev .fig { order: 2; }
   .fig { position: relative; border-radius: 28px; overflow: hidden; height: 400px; box-shadow: var(--shadow); }
   .fig img { width: 100%; height: 100%; object-fit: cover; }
+  .fig .ex { position: absolute; top: 14px; right: 14px; font-size: 14px; font-weight: 700; color: #fff; background: rgba(25,31,40,.55); padding: 4px 10px; border-radius: 8px; }
+  .fig.ba .ba-l { position: absolute; inset: 0 50% 0 0; overflow: hidden; }
+  .fig.ba .ba-l img { width: 200%; max-width: none; }
+  .fig.ba .ba-line { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 8px rgba(0,0,0,.25); }
+  .fig.ba .ba-t { position: absolute; top: 14px; font-size: 14px; font-weight: 800; color: #fff; background: rgba(25,31,40,.55); padding: 4px 10px; border-radius: 8px; }
+  .fig.ba .ba-t.l { left: 14px; }
+  .fig.ba .ba-t.r { left: calc(50% + 14px); }
+  .widget .amsler { display: block; width: 120px; height: 120px; margin-top: 10px; }
   .widget { position: absolute; left: 20px; bottom: 20px; background: rgba(255,255,255,.96); backdrop-filter: blur(8px); border-radius: 18px; padding: 14px 16px; min-width: 230px; box-shadow: 0 10px 30px rgba(25,31,40,.18); }
-  .widget .k { font-size: 12px; color: var(--mute); font-weight: 700; }
+  .widget .k { font-size: 14px; color: var(--mute); font-weight: 700; }
   .widget .v { font-size: 17px; font-weight: 800; letter-spacing: -.03em; margin-top: 2px; }
   .widget .bar { background: var(--bg); }
-  .widget .tag { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: var(--brand-soft); color: var(--brand-dark); }
+  .widget .tag { display: inline-block; margin-top: 8px; font-size: 14px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: var(--brand-soft); color: var(--brand-dark); }
   .widget .tag.w { background: var(--warn-soft); color: var(--warn-dark); }
   .days { display: flex; gap: 5px; margin-top: 10px; }
   .days span { width: 26px; height: 30px; border-radius: 8px; background: var(--bg); font-size: 11px; font-weight: 700; color: var(--mute); display: grid; place-items: center; }
@@ -683,20 +691,22 @@
 
       <div class="feat">
         <div class="fig">
-          <img src="img/f1.jpg" alt="" loading="lazy">
+          <img src="img/sample/s1.jpg" alt="" loading="lazy">
+          <span class="ex" data-i18n="exImg">예시 이미지</span>
           <div class="widget">
-            <div class="k" data-i18n="w1k">다음 투여</div>
-            <div class="v" data-i18n="w1v">목요일 오전 · 1.0mg 증량</div>
-            <div class="days"><span data-i18n="d1">월</span><span data-i18n="d2">화</span><span data-i18n="d3">수</span><span class="on" data-i18n="d4">목</span><span data-i18n="d5">금</span><span data-i18n="d6">토</span><span data-i18n="d7">일</span></div>
+            <div class="k" data-i18n="w1k">사진 분석 결과</div>
+            <div class="v" data-i18n="w1v">고등어구이 집밥 · 단백질 25g</div>
+            <div class="bar"><i style="width:31%"></i></div>
+            <span class="tag" data-i18n="w1t">오늘 목표 80g까지 55g 남았어요</span>
           </div>
         </div>
         <div class="ftext">
-          <span class="label" data-i18n="f1l">위고비 일정</span>
-          <h3 data-i18n="f1h">투여일과 증량 단계를<br>잊지 않게</h3>
-          <p data-i18n="f1p">주 1회 투여일과 증량 일정을 알려주고, 위고비를 맞은 지 며칠째인지에 맞춰 그날의 관리 포인트를 보여줍니다.</p>
+          <span class="label" data-i18n="f1l">식사 사진 확인</span>
+          <h3 data-i18n="f1h">사진 한 장으로<br>단백질을 계산해요</h3>
+          <p data-i18n="f1p">식사 사진을 올리면 AI가 음식을 알아보고, 식약처 식품영양성분 DB 값으로 단백질을 계산합니다. 먹은 양만 고르면 돼요.</p>
           <ul>
-            <li data-i18n="f1a">투여일 전날·당일 알림</li>
-            <li data-i18n="f1b">용량 단계별 기록</li>
+            <li data-i18n="f1a">음식 이름과 양은 직접 고칠 수 있어요</li>
+            <li data-i18n="f1b">단백질 값은 식약처 DB 기준</li>
           </ul>
         </div>
       </div>
@@ -705,21 +715,18 @@
         <div class="fig">
           <img src="img/f2.jpg" alt="" loading="lazy">
           <div class="widget">
-            <div class="k" data-i18n="w2k">오늘 단백질</div>
-            <div class="v" data-i18n="w2v">42g / 목표 80g</div>
-            <div class="bar"><i style="width:52%"></i></div>
-            <div class="wbars"><i class="ok" style="height:92%"></i><i class="ok" style="height:100%"></i><i style="height:64%"></i><i class="ok" style="height:96%"></i><i class="ok" style="height:100%"></i><i style="height:58%"></i><i class="today" style="height:52%"></i></div>
-            <div class="wdays"><span data-i18n="d1">월</span><span data-i18n="d2">화</span><span data-i18n="d3">수</span><span data-i18n="d4">목</span><span data-i18n="d5">금</span><span data-i18n="d6">토</span><span data-i18n="d7">일</span></div>
-            <span class="tag" data-i18n="w2t">추천: 그릭요거트 150g · 단백질 15g</span>
+            <div class="k" data-i18n="w2k">투여 1일째 · 메스꺼움</div>
+            <div class="v" data-i18n="w2v">닭가슴살 · 연어회 · 대구탕</div>
+            <span class="tag" data-i18n="w2t">기름진 음식은 빼고 양은 조금 적게</span>
           </div>
         </div>
         <div class="ftext">
-          <span class="label" data-i18n="f2l">단백질 · 수분</span>
-          <h3 data-i18n="f2h">적게 먹어도<br>채워지게</h3>
-          <p data-i18n="f2p">체중 기준 단백질·수분 목표를 잡고, 부족한 만큼 소량으로 먹기 쉬운 음식을 추천합니다.</p>
+          <span class="label" data-i18n="f2l">다음 끼니 추천</span>
+          <h3 data-i18n="f2h">몸 상태에 맞춘<br>다음 끼니</h3>
+          <p data-i18n="f2p">남은 단백질, 위고비 맞은 지 며칠째인지, 오늘 증상을 함께 보고 다음 끼니 세 가지를 골라 드립니다. 메스꺼운 날엔 기름진 음식을 빼고 양을 줄여요.</p>
           <ul>
-            <li data-i18n="f2a">체중 기준 단백질·수분 목표</li>
-            <li data-i18n="f2b">소량으로 먹기 쉬운 음식 추천</li>
+            <li data-i18n="f2a">투여 경과일·증상 반영</li>
+            <li data-i18n="f2b">위험 증상이면 추천 대신 상담 안내</li>
           </ul>
         </div>
       </div>
@@ -728,42 +735,36 @@
         <div class="fig">
           <img src="img/f3.jpg" alt="" loading="lazy">
           <div class="widget">
-            <div class="k" data-i18n="w3k">오늘 기록한 증상</div>
-            <div class="v" data-i18n="w3v">메스꺼움 · 약함</div>
-            <div class="symgrid"><i class="l3"></i><i class="l2"></i><i class="l2"></i><i class="l1"></i><i class="l1"></i><i></i><i class="l1"></i></div>
-            <div class="wdays"><span data-i18n="sd1">투여일</span><span>+1</span><span>+2</span><span>+3</span><span>+4</span><span>+5</span><span>+6</span></div>
-            <span class="tag w" data-i18n="w3t">투여 직후 심하고 점점 줄어드는 흔한 패턴</span>
+            <div class="k" data-i18n="w3k">오른쪽 눈 · 격자 확인</div>
+            <svg class="amsler" viewBox="0 0 100 100" aria-hidden="true"><defs><pattern id="ag" width="12.5" height="12.5" patternUnits="userSpaceOnUse"><path d="M12.5 0V12.5H0" fill="none" stroke="#c9ced6" stroke-width="1"/></pattern></defs><rect x="0" y="0" width="100" height="100" fill="#fff"/><rect x="62.5" y="25" width="12.5" height="12.5" fill="#f2b878"/><rect x="0" y="0" width="100" height="100" fill="url(#ag)" stroke="#c9ced6"/><circle cx="50" cy="50" r="3" fill="#191f28"/></svg>
+            <span class="tag w" data-i18n="w3t">지난번과 달라지면 안과 상담</span>
           </div>
         </div>
         <div class="ftext">
-          <span class="label" data-i18n="f3l">부작용 기록</span>
-          <h3 data-i18n="f3h">흔한 증상인지,<br>물어봐야 할 신호인지</h3>
-          <p data-i18n="f3p">메스꺼움·변비 등 증상을 탭 한 번으로 기록하면 흔한 증상인지, 의료진 상담이 필요한 신호인지 안내합니다.</p>
+          <span class="label" data-i18n="f3l">눈 변화 자가 확인</span>
+          <h3 data-i18n="f3h">한쪽 눈씩,<br>격자로 확인해요</h3>
+          <p data-i18n="f3p">암슬러 격자를 한쪽 눈씩 보고 휘거나 흐린 칸을 표시하면 날짜별로 저장해 지난 확인과 비교합니다. 진단이 아니라 변화를 알아차리기 위한 기록이에요.</p>
           <ul>
-            <li data-i18n="f3a">탭 한 번 증상 기록</li>
-            <li data-i18n="f3b">상담이 필요한 신호 안내</li>
+            <li data-i18n="f3a">왼쪽·오른쪽 눈 따로 기록</li>
+            <li data-i18n="f3b">갑자기 흐려지면 바로 안과 안내</li>
           </ul>
         </div>
       </div>
 
       <div class="feat rev">
-        <div class="fig">
-          <img src="img/f4.jpg" alt="" loading="lazy">
-          <div class="widget">
-            <div class="k" data-i18n="w4k">이번 주 리포트</div>
-            <div class="v" data-i18n="w4v">체중 −0.8kg · 단백질 달성 5/7일</div>
-            <svg class="chart" viewBox="0 0 240 72" preserveAspectRatio="none"><path d="M0 70 L0 14 L40 18 L80 22 L120 31 L160 36 L200 44 L240 50 L240 70 Z" fill="#e3f4ee"/><path d="M0 14 L40 18 L80 22 L120 31 L160 36 L200 44 L240 50" fill="none" stroke="#0f8a6c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><line x1="0" y1="70" x2="240" y2="70" stroke="#e5e8eb" vector-effect="non-scaling-stroke"/></svg>
-            <div class="wdays"><span data-i18n="wk1">1주</span><span data-i18n="wk2">2주</span><span data-i18n="wk3">3주</span><span data-i18n="wk4">4주</span></div>
-            <span class="tag" data-i18n="w4t">진료 때 보여주기</span>
-          </div>
+        <div class="fig ba">
+          <img src="img/sample/body_belly_after.jpg" alt="" loading="lazy">
+          <div class="ba-l"><img src="img/sample/body_belly_before.jpg" alt="" loading="lazy"></div>
+          <i class="ba-line"></i>
+          <span class="ba-t l" data-i18n="baL">예시 · 처음</span><span class="ba-t r" data-i18n="baR">예시 · 8주 뒤</span>
         </div>
         <div class="ftext">
-          <span class="label" data-i18n="f4l">주간 리포트</span>
-          <h3 data-i18n="f4h">진료실에 들고 가는<br>한 장</h3>
-          <p data-i18n="f4p">체중·식사·증상 변화를 한 주 단위로 정리해, 다음 진료 때 의료진에게 그대로 보여줄 수 있습니다.</p>
+          <span class="label" data-i18n="f4l">몸 변화 사진 비교</span>
+          <h3 data-i18n="f4h">체중계 숫자 대신<br>사진으로 비교해요</h3>
+          <p data-i18n="f4p">부위별로 사진을 찍어 두면 처음 사진과 지금 사진을 겹쳐 놓고 밀어서 비교합니다. 사진은 서버로 보내지 않고 휴대폰에만 저장해요.</p>
           <ul>
-            <li data-i18n="f4a">체중·식사·증상 한 장 요약</li>
-            <li data-i18n="f4b">화면 그대로 보여주기</li>
+            <li data-i18n="f4a">배·팔·허벅지·얼굴 부위별 날짜 기록</li>
+            <li data-i18n="f4b">처음과 지금을 밀어서 비교</li>
           </ul>
         </div>
       </div>
@@ -781,11 +782,12 @@
         <table class="cmp">
           <thead><tr><th data-i18n="c0a">항목</th><th data-i18n="c0b">일반 다이어트 앱</th><th data-i18n="c0c">핏로그</th></tr></thead>
           <tbody>
-            <tr><td data-i18n="c1a">목표</td><td data-i18n="c1b">칼로리 줄이기</td><td data-i18n="c1c">적게 먹어도 영양 채우기</td></tr>
-            <tr><td data-i18n="c2a">위고비 일정</td><td data-i18n="none">없음</td><td data-i18n="c2c">투여일·용량 단계 관리</td></tr>
-            <tr><td data-i18n="c3a">부작용</td><td data-i18n="none">없음</td><td data-i18n="c3c">증상 기록 + 대처 가이드</td></tr>
-            <tr><td data-i18n="c4a">근손실</td><td data-i18n="c4b">체중만 표시</td><td data-i18n="c4c">단백질·근력운동 함께 관리</td></tr>
-            <tr><td data-i18n="c5a">진료 연계</td><td data-i18n="none">없음</td><td data-i18n="c5c">주간 리포트 공유</td></tr>
+            <tr><td data-i18n="c1a">목표</td><td data-i18n="c1b">칼로리 줄이기</td><td data-i18n="c1c">적게 먹어도 단백질 채우기</td></tr>
+            <tr><td data-i18n="c2a">식사 기록</td><td data-i18n="c2b">칼로리 중심 기록</td><td data-i18n="c2c">사진으로 단백질 계산</td></tr>
+            <tr><td data-i18n="c3a">다음 끼니</td><td data-i18n="c3b">정해진 식단·칼로리 한도</td><td data-i18n="c3c">투여 경과일·증상 맞춤 추천</td></tr>
+            <tr><td data-i18n="c4a">부작용</td><td data-i18n="none">없음</td><td data-i18n="c4c">위험 증상이면 상담 먼저 안내</td></tr>
+            <tr><td data-i18n="c5a">눈 변화</td><td data-i18n="none">없음</td><td data-i18n="c5c">한쪽 눈씩 격자로 자가 확인</td></tr>
+            <tr><td data-i18n="c6a">몸 변화</td><td data-i18n="c6b">체중 그래프</td><td data-i18n="c6c">부위별 사진 비교</td></tr>
           </tbody>
         </table>
       </div>
@@ -929,25 +931,27 @@
     p2h: "Is this symptom normal?", p2p: "Nausea, constipation, bloating. It's hard to tell on your own what's common and what needs a doctor.",
     p3h: "What if I lose muscle too?", p3p: "The scale won't show it. Protein and strength training together help you keep the weight off.",
     fk: "4 things Fitlog does", fh: "Let Fitlog keep track for you", fp: "Simple logging, guidance fitted to your data",
-    w1k: "Next dose", w1v: "Thursday AM · up to 1.0mg", d1: "M", d2: "T", d3: "W", d4: "T", d5: "F", d6: "S", d7: "S",
-    f1l: "Wegovy schedule", f1h: "Never miss a dose<br>or a step-up", f1p: "Reminds you of your weekly dose and titration schedule, and shows what to focus on based on how many days it's been since your Wegovy shot.",
-    f1a: "Reminders the day before and day of", f1b: "Log each dose level",
-    w2k: "Protein today", w2v: "42g / goal 80g", w2t: "Try: 150g Greek yogurt · 15g protein",
-    f2l: "Protein · Water", f2h: "Eat less,<br>still get enough", f2p: "Sets protein and water goals from your weight, then suggests easy small-portion foods to close the gap.",
-    f2a: "Protein & water goals from your weight", f2b: "Easy small-portion food ideas",
-    w3k: "Logged today", w3v: "Nausea · mild", w3t: "Worst right after the dose, then fades: a common pattern",
-    f3l: "Side-effect log", f3h: "Common symptom,<br>or a sign to call?", f3p: "Log nausea, constipation and more in one tap. Fitlog tells you whether it's commonly reported or a sign to talk to your care team.",
-    f3a: "One-tap symptom logging", f3b: "Flags signs worth asking about",
-    w4k: "This week", w4v: "Weight −0.8kg · protein goal 5/7 days", w4t: "Show at your visit",
-    f4l: "Weekly report", f4h: "One page<br>for your doctor", f4p: "Sums up weight, meals and symptoms week by week, ready to show your care team at your next visit.",
-    f4a: "Weight, meals, symptoms on one page", f4b: "Show it right from your phone",
+    d1: "M", d2: "T", d3: "W", d4: "T", d5: "F", d6: "S", d7: "S", exImg: "Sample image",
+    w1k: "Photo result", w1v: "Grilled mackerel set · 25g protein", w1t: "55g left to today's 80g goal",
+    f1l: "Meal photo check", f1h: "Count protein<br>from one photo", f1p: "Upload a meal photo and AI identifies the foods, then protein is calculated from the Korean food composition database (MFDS). Just pick how much you ate.",
+    f1a: "Edit food names and amounts yourself", f1b: "Protein values from the MFDS database",
+    w2k: "Day 1 after dose · Nausea", w2v: "Chicken breast · Salmon sashimi · Cod soup", w2t: "No greasy food, slightly smaller portions",
+    f2l: "Next meal", f2h: "Your next meal,<br>fitted to how you feel", f2p: "Looks at your remaining protein, days since your shot, and today's symptoms to pick three foods for your next meal. On nauseous days it drops greasy food and trims portions.",
+    f2a: "Uses days since dose and symptoms", f2b: "Red-flag symptoms get advice to seek care, not food ideas",
+    w3k: "Right eye · grid check", w3t: "If it changes, see an eye doctor",
+    f3l: "Eye self-check", f3h: "One eye at a time,<br>on a grid", f3p: "Look at an Amsler grid with one eye at a time and mark any wavy or blurry squares. Each check is saved by date and compared with the last one. It's a record to notice change, not a diagnosis.",
+    f3a: "Left and right eyes logged separately", f3b: "Sudden blur? Go to an eye doctor right away",
+    baL: "Sample · Start", baR: "Sample · 8 weeks",
+    f4l: "Body photo compare", f4h: "Compare photos,<br>not just the scale", f4p: "Take photos by body part, then slide to compare your first photo with today's. Photos are never sent to a server; they stay on your phone.",
+    f4a: "Dated photos of belly, arm, thigh and face", f4b: "Slide to compare start and now",
     ck: "Compare", ch: "How is it different<br>from a diet app?",
     c0a: "", c0b: "Typical diet app", c0c: "Fitlog",
-    c1a: "Goal", c1b: "Cut calories", c1c: "Get enough nutrition while eating less",
-    c2a: "Wegovy schedule", c2c: "Dose days & titration steps",
-    c3a: "Side effects", c3c: "Symptom log + what to do",
-    c4a: "Muscle loss", c4b: "Weight only", c4c: "Protein & strength training together",
-    c5a: "Doctor visits", c5c: "Shareable weekly report", none: "None",
+    c1a: "Goal", c1b: "Cut calories", c1c: "Get enough protein while eating less",
+    c2a: "Meal log", c2b: "Calorie-focused logging", c2c: "Protein counted from a photo",
+    c3a: "Next meal", c3b: "Fixed meal plans, calorie limits", c3c: "Fitted to days since dose & symptoms",
+    c4a: "Side effects", c4c: "Red-flag symptoms: see a doctor first",
+    c5a: "Eye changes", c5c: "Grid self-check, one eye at a time",
+    c6a: "Body changes", c6b: "Weight graph", c6c: "Photo comparison by body part", none: "None",
     quote: "More than tracking my weight, I want to see in one place what to eat after my shot, whether I'm getting enough protein, and whether my side effects are normal.",
     cite: "From an interview with a Wegovy user",
     sk: "Weekly report", sh: "We'll tell you first<br>when the weekly report opens",
