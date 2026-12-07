@@ -813,11 +813,11 @@
     return '<div class="mini-grid" aria-hidden="true">' + html + "</div>";
   }
   function diffText(d) { return d === 0 ? "같음" : d > 0 ? d + "칸 늘어남" : (-d) + "칸 줄어듦"; }
-  function openEye() {
+  function openEye(from) {
     eye = { step: 0, marks: [[], []] };
     show("eye");
     renderEye();
-    track("eye_open");
+    track("eye_open", from || "home");
   }
   function renderEye() {
     var done = eye.step >= 2;
@@ -845,7 +845,7 @@
     if (body) body.scrollTop = 0;
   }
   function updateEyeCount() {
-    if (eye.step >= 2) { $("#btn-eye-next").textContent = "오늘 화면으로"; return; }
+    if (eye.step >= 2) { $("#btn-eye-next").textContent = state.profile ? "오늘 화면으로" : "처음 화면으로"; return; }
     var n = eye.marks[eye.step].length;
     $("#eye-count").textContent = n ? "표시한 칸 " + n + "개" : "표시한 칸 없음";
     $("#btn-eye-next").textContent = n ? "표시한 " + n + "칸으로 " + (eye.step === 0 ? "다음 눈" : "결과 보기") : "다 고르게 보여요";
@@ -889,7 +889,8 @@
     }).join("") + "</div>";
   }
   function bindEye() {
-    $("#btn-eye").addEventListener("click", openEye);
+    $("#btn-eye").addEventListener("click", function () { openEye("home"); });
+    $("#btn-eye-start").addEventListener("click", function () { openEye("onboard"); });
     $("#amsler").addEventListener("click", function (e) {
       var c = e.target.closest("[data-cell]");
       if (!c || !eye || eye.step >= 2) return;
@@ -900,7 +901,10 @@
     });
     $("#btn-eye-next").addEventListener("click", function () {
       if (!eye) return;
-      if (eye.step >= 2) { goHome(); return; }
+      if (eye.step >= 2) {   // 시작하기 전(프로필 없음)에 연 경우 처음 화면으로
+        if (state.profile) goHome(); else show("onboard");
+        return;
+      }
       eye.step++;
       if (eye.step === 2) saveEye();
       renderEye();

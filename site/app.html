@@ -39,6 +39,7 @@
       <li><b>01</b><span><strong>식사 사진 올리기</strong>AI가 음식 이름, 담긴 양, 먹은 비율을 찾아요</span></li>
       <li><b>02</b><span><strong>결과 확인하고 고치기</strong>단백질은 식약처 데이터 값으로 계산해요</span></li>
       <li><b>03</b><span><strong>다음 끼니 추천</strong>투여 경과일과 증상에 맞춰 세 가지를 골라요</span></li>
+      <li><b>04</b><span><strong>눈 변화 자가 확인</strong>한쪽 눈씩 격자를 보고 날짜별로 비교해요</span></li>
     </ol>
     <p class="fine">진단, 처방, 용량 조언은 하지 않아요. 사진은 분석을 위해 AI API(Anthropic Claude)로 보내고, 핏로그에는 저장하지 않아요.</p>
   </aside>
@@ -57,6 +58,11 @@
       <div class="body">
         <h2 class="title">위고비 맞은 뒤,<br>단백질부터 챙겨요</h2>
         <p class="desc">식사 사진 한 장이면 단백질을 계산하고, 몸 상태에 맞춰 다음 끼니를 골라 드려요. 가입은 필요 없어요.</p>
+        <div class="feat-tiles">
+          <div class="feat-tile"><svg><use href="#i-camera"/></svg><span>식사 사진으로<br>단백질 계산</span></div>
+          <div class="feat-tile"><svg viewBox="0 0 48 48"><use href="#i-bowl"/></svg><span>몸 상태 맞춤<br>다음 끼니</span></div>
+          <button type="button" class="feat-tile go" id="btn-eye-start"><svg><use href="#i-eye"/></svg><span>눈 변화<br>자가 확인</span><em>바로 해 보기</em></button>
+        </div>
 
         <!-- 예시 체험 (B그룹) -->
         <div class="card demo-card" id="demo-card" hidden>

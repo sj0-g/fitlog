@@ -358,3 +358,11 @@ svg { width: 20px; height: 20px; flex: none; }
 .eye-pair > div { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; color: var(--g700); }
 .eye-pair .mini-grid { width: 104px; height: 104px; }
 .eye-compare { font-size: 14px; color: var(--g700); margin: 12px 0 4px; }
+
+/* 첫 화면 기능 세 가지 */
+.feat-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: -8px 0 16px; }
+.feat-tile { background: var(--card); border-radius: 14px; padding: 14px 10px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  font-size: 13px; font-weight: 700; color: var(--ink); line-height: 1.35; text-align: left; }
+.feat-tile svg { width: 22px; height: 22px; color: var(--brand); }
+.feat-tile.go { background: var(--brand-50); }
+.feat-tile em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--brand); margin-top: auto; }
