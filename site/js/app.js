@@ -196,6 +196,62 @@
     $("#dose-chip").hidden = name !== "home";
     var body = $('.view[data-view="' + name + '"] .body');
     if (body) body.scrollTop = 0;
+    setIntro(name);
+  }
+
+  /* ---------- PC 왼쪽 소개: 오른쪽 화면이 바뀌면 그 기능 설명으로 바꾼다 ---------- */
+  var INTRO_OF = { onboard: "all", home: "all", analyze: "meal", symptom: "next", result: "next", eye: "eye", body: "body" };
+  var INTRO = {
+    all: null, // app.html에 적힌 처음 내용(전체 기능 소개)
+    meal: {
+      k: "식사 확인",
+      h: "AI가 찾은 음식을<br>확인하고 고쳐요",
+      lead: "AI는 사진에서 음식 이름과 담긴 양, 먹은 비율만 찾아요. 단백질은 AI가 짐작한 숫자가 아니라 식약처 식품영양성분 데이터 값으로 계산해서, 이름이나 양을 고치면 바로 다시 계산돼요.",
+      steps: [["음식 찾기", "Claude가 사진 속 음식을 100가지 목록에서 골라요"], ["양과 비율 고치기", "틀린 이름이나 양은 눌러서 바꿔요"], ["저장하기", "오늘 남은 단백질에 바로 반영돼요"]],
+      fine: "사진은 분석에만 쓰고 핏로그에는 저장하지 않아요."
+    },
+    next: {
+      k: "다음 끼니 추천",
+      h: "오늘 몸 상태에 맞춰<br>다음 끼니를 골라요",
+      lead: "메스꺼운 날에는 기름지거나 매운 음식이 더 힘들어요. 핏로그는 오늘 남은 단백질과 투여 뒤 지난 날짜, 고른 증상을 함께 보고 먹기 편한 메뉴와 양으로 세 가지를 골라 드려요.",
+      steps: [["오늘 몸 상태 고르기", "메스꺼움, 속쓰림, 변비 같은 증상을 하나 골라요"], ["남은 단백질 보기", "오늘 먹은 끼니를 빼고 남은 양을 계산해요"], ["세 가지 추천 받기", "증상에 맞게 부드러운 메뉴와 줄인 양으로 골라요"]],
+      fine: "심한 복통, 멈추지 않는 구토, 한쪽 눈이 갑자기 흐려짐 같은 위험 증상을 고르면 추천 대신 진료 안내를 먼저 보여 드려요."
+    },
+    eye: {
+      k: "눈 변화 자가 확인",
+      h: "한쪽 눈씩<br>격자로 변화를 살펴요",
+      lead: "세마글루타이드 계열 약에서 시신경에 피가 잘 통하지 않는 병(NAION)이 매우 드물게 보고돼, 유럽·미국 규제기관과 식약처가 주의 안내를 냈어요. 이 확인은 진단이 아니라 평소와 달라진 점을 날짜별로 남겨 진료 때 보여 주기 위한 기록이에요.",
+      steps: [["한쪽 눈 가리기", "휴대폰을 30cm쯤 떨어뜨리고 가운데 점만 봐요"], ["이상한 칸 누르기", "끊기거나 비거나 휘어 보이는 칸을 표시해요"], ["지난번과 비교하기", "날짜별 기록으로 달라진 칸을 확인해요"]],
+      fine: "시력 검사나 진단을 대신하지 않아요. 한쪽 눈이 갑자기 흐려지거나 일부가 안 보이면 기록을 기다리지 말고 오늘 안과 진료를 받아 주세요."
+    },
+    body: {
+      k: "몸 변화 사진 비교",
+      h: "같은 자리, 같은 자세로<br>처음과 지금을 비교해요",
+      lead: "체중계 숫자는 물이나 식사에 따라 하루에도 오르내려서 변화가 잘 느껴지지 않아요. 같은 장소와 자세로 찍은 사진을 겹쳐 보면 숫자보다 먼저 달라진 모양이 보여요.",
+      steps: [["부위 고르기", "배, 팔, 허벅지, 얼굴 중 하나를 골라요"], ["같은 자리에서 찍기", "장소, 자세, 옷이 같을수록 비교가 정확해요"], ["밀어서 비교하기", "처음과 지금을 겹쳐 놓고 좌우로 밀어 봐요"]],
+      fine: "사진은 이 기기에만 저장하고 서버나 시트로 보내지 않아요. 사진이 없을 때 보이는 예시는 AI로 만든 이미지예요."
+    }
+  };
+  var introNow = "all", introTimer = null;
+  function introHtml(c) {
+    return '<p class="eyebrow">' + c.k + "</p><h1>" + c.h + '</h1><p class="lead">' + c.lead + '</p><ol class="steps">' +
+      c.steps.map(function (s, i) { return "<li><b>0" + (i + 1) + "</b><span><strong>" + s[0] + "</strong>" + s[1] + "</span></li>"; }).join("") +
+      '</ol><p class="fine">' + c.fine + "</p>";
+  }
+  function setIntro(view) {
+    var box = $("#intro-copy"), key = INTRO_OF[view] || "all";
+    if (!box) return;
+    if (INTRO.all === null) INTRO.all = box.innerHTML;
+    if (key === introNow) return;
+    introNow = key;
+    var html = key === "all" ? INTRO.all : introHtml(INTRO[key]);
+    clearTimeout(introTimer);
+    // 휴대폰(왼쪽 소개가 안 보임)이거나 움직임 줄이기 설정이면 바로 바꾼다
+    if (!box.offsetParent || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) { box.innerHTML = html; return; }
+    // 내용 길이가 달라도 왼쪽이 위아래로 튀지 않게 높이는 줄이지 않는다
+    box.style.minHeight = Math.max(box.offsetHeight, parseFloat(box.style.minHeight) || 0) + "px";
+    box.classList.add("out");
+    introTimer = setTimeout(function () { box.innerHTML = html; box.classList.remove("out"); }, 200);
   }
 
   /* ---------- 온보딩 ---------- */
@@ -1051,14 +1107,15 @@
       var label = partLabel(body.part);
       if (!list.length) {
         // 아직 사진이 없으면 예시 이미지(실제 사용자 사진 아님)로 비교 방식을 먼저 보여 준다
-        $("#body-compare").innerHTML = '<div class="ba" id="ba"><img src="img/sample/body_after.jpg" alt="예시: 8주 뒤 사진" decoding="async">' +
-          '<div class="ba-before" id="ba-before"><img src="img/sample/body_before.jpg" alt="예시: 처음 사진" decoding="async"></div>' +
+        var ex = "img/sample/body_" + body.part + "_";
+        $("#body-compare").innerHTML = '<div class="ba" id="ba"><img src="' + ex + 'after.jpg" alt="예시: 8주 뒤 ' + label + ' 사진" decoding="async">' +
+          '<div class="ba-before" id="ba-before"><img src="' + ex + 'before.jpg" alt="예시: 처음 ' + label + ' 사진" decoding="async"></div>' +
           '<i class="ba-line" id="ba-line"></i><span class="ba-tag l">예시 · 처음</span><span class="ba-tag r">예시 · 8주 뒤</span>' +
-          '<input type="range" min="0" max="100" value="50" id="ba-range" aria-label="예시 처음과 8주 뒤 사진 비교"></div>' +
+          '<input type="range" min="0" max="100" value="50" id="ba-range" aria-label="예시 처음과 8주 뒤 ' + label + ' 사진 비교"></div>' +
           '<p class="ba-meta">예시 이미지예요(실제 사용자 사진이 아니에요). 사진 위를 좌우로 밀어 보세요. 아직 ' + label +
           " 사진이 없어요. 같은 장소·자세로 첫 사진을 찍어 두면 다음부터 내 사진으로 이렇게 비교해 드려요.</p>";
         setBa(50);
-        // 경계선 움직임은 화면을 열 때 한 번만(부위를 바꿀 때마다 반복하지 않음)
+        // 경계선 움직임은 화면을 열거나 부위를 바꿀 때 한 번만(사진을 밀거나 다시 그릴 때는 안 움직임)
         if (body.sweep) { body.sweep = false; sweepBa(); }
         $("#body-strip").innerHTML = "";
         return;
@@ -1127,6 +1184,7 @@
       if (!b) return;
       body.part = b.getAttribute("data-part");
       body.before = null;
+      body.sweep = true; // 부위마다 예시가 달라서, 바꾼 예시도 경계선을 한 번 움직여 보여 준다
       renderBody();
     });
     $("#body-compare").addEventListener("input", function (e) {
