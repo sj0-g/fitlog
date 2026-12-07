@@ -186,7 +186,7 @@
   }
 
   /* ---------- 화면 전환 ---------- */
-  var TITLES = { analyze: "식사 확인", symptom: "다음 끼니", result: "다음 끼니 추천", eye: "눈 변화 자가 확인" };
+  var TITLES = { analyze: "식사 확인", symptom: "다음 끼니", result: "다음 끼니 추천", eye: "눈 변화 자가 확인", body: "몸 변화 사진 비교" };
   function show(name) {
     $$(".view").forEach(function (v) { v.classList.toggle("on", v.getAttribute("data-view") === name); });
     var sub = name !== "home" && name !== "onboard";
@@ -298,6 +298,7 @@
     $("#today-left").textContent = left > 0 ? left + "g 남았어요" : "오늘 목표를 채웠어요";
     $("#next-sub").textContent = left > 0 ? "남은 " + left + "g을 몸 상태에 맞춰 골라 드려요" : "오늘 목표는 채웠어요. 몸 상태만 확인해도 돼요";
     $("#eye-sub").textContent = eyeSub();
+    updateBodySub();
 
     var meals = todayMeals();
     $("#meal-list").innerHTML = meals.length ? meals.map(function (m) {
@@ -911,6 +912,158 @@
     });
   }
 
+  /* ---------- 몸 변화 사진 비교 ----------
+   * 같은 부위를 같은 자세로 찍어 날짜별로 쌓고, 처음(또는 고른 날)과 가장 최근 사진을 밀어서 비교한다.
+   * 사진은 IndexedDB(이 기기)에만 저장하고 서버·시트로 보내지 않는다. 시트에는 이벤트(부위·장수)만 남긴다. */
+  var BODY_PARTS = [{ id: "belly", label: "배" }, { id: "arm", label: "팔" }, { id: "thigh", label: "허벅지" }, { id: "face", label: "얼굴" }];
+  var body = { part: "belly", before: null };
+  var bodyDb = null, bodyUrls = [];
+  function bodyOpen() {
+    return new Promise(function (resolve, reject) {
+      if (bodyDb) return resolve(bodyDb);
+      if (!window.indexedDB) return reject(new Error("no_idb"));
+      var req = indexedDB.open("fitlog_body", 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore("photos", { keyPath: "id" }); };
+      req.onsuccess = function () { bodyDb = req.result; resolve(bodyDb); };
+      req.onerror = function () { reject(req.error || new Error("idb")); };
+    });
+  }
+  function bodyTx(mode, fn) {
+    return bodyOpen().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction("photos", mode), r = fn(tx.objectStore("photos"));
+        tx.oncomplete = function () { resolve(r && r.result); };
+        tx.onerror = function () { reject(tx.error || new Error("idb")); };
+      });
+    });
+  }
+  function bodyList(part) {
+    return bodyTx("readonly", function (st) { return st.getAll(); }).then(function (all) {
+      return (all || []).filter(function (r) { return !part || r.part === part; }).sort(function (a, b) { return a.ts - b.ts; });
+    });
+  }
+  function shrinkPhoto(file, maxPx) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var sc = Math.min(1, maxPx / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * sc);
+        c.height = Math.round(img.naturalHeight * sc);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) { if (b) resolve(b); else reject(new Error("encode")); }, "image/jpeg", 0.82);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("decode")); };
+      img.src = url;
+    });
+  }
+  function bodyDate(ts) { var d = new Date(ts); return (d.getMonth() + 1) + "월 " + d.getDate() + "일"; }
+  function partLabel(id) { return BODY_PARTS.filter(function (p) { return p.id === id; })[0].label; }
+  function updateBodySub() {
+    bodyList().then(function (all) {
+      if (!all.length) return;
+      var last = all[all.length - 1], d = Math.round((Date.now() - last.ts) / 86400000);
+      $("#body-sub").textContent = "사진 " + all.length + "장 · 마지막 " + (d === 0 ? "오늘" : d + "일 전") + " " + partLabel(last.part);
+    }).catch(function () { /* 저장소를 못 쓰면 기본 문구 유지 */ });
+  }
+  function openBody(from) {
+    body.before = null;
+    show("body");
+    renderBody();
+    track("body_open", from || "home");
+  }
+  function renderBody() {
+    $("#body-parts").innerHTML = BODY_PARTS.map(function (p) {
+      return '<button type="button" class="chip' + (p.id === body.part ? " on" : "") + '" data-part="' + p.id + '">' + p.label + "</button>";
+    }).join("");
+    bodyList(body.part).then(function (list) {
+      bodyUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+      bodyUrls = [];
+      var src = function (r) { var u = URL.createObjectURL(r.blob); bodyUrls.push(u); return u; };
+      var label = partLabel(body.part);
+      if (!list.length) {
+        $("#body-compare").innerHTML = '<div class="card body-empty"><svg><use href="#i-camera"/></svg><strong>아직 ' + label +
+          " 사진이 없어요</strong><p>같은 장소·자세로 첫 사진을 찍어 두면, 다음부터 처음과 지금을 밀어서 비교해 보여 드려요.</p></div>";
+        $("#body-strip").innerHTML = "";
+        return;
+      }
+      var after = list[list.length - 1];
+      if (list.length === 1) {
+        $("#body-compare").innerHTML = '<div class="ba"><img src="' + src(after) + '" alt="' + label + ' 사진"><span class="ba-tag l">' +
+          bodyDate(after.ts) + '</span></div><p class="ba-meta">다음 사진을 찍으면 처음과 비교해 보여 드려요.</p>';
+      } else {
+        var before = list.filter(function (r) { return r.id === body.before && r.id !== after.id; })[0] || list[0];
+        var days = Math.max(0, Math.round((after.ts - before.ts) / 86400000));
+        $("#body-compare").innerHTML = '<div class="ba" id="ba"><img src="' + src(after) + '" alt="지금 ' + label + ' 사진">' +
+          '<div class="ba-before" id="ba-before"><img src="' + src(before) + '" alt="처음 ' + label + ' 사진"></div>' +
+          '<i class="ba-line" id="ba-line"></i><span class="ba-tag l">처음 · ' + bodyDate(before.ts) + '</span><span class="ba-tag r">지금 · ' +
+          bodyDate(after.ts) + '</span><input type="range" min="0" max="100" value="50" id="ba-range" aria-label="처음과 지금 사진 비교"></div>' +
+          '<p class="ba-meta">' + days + "일 사이의 변화예요. 사진 위를 좌우로 밀어 비교해 보세요.</p>";
+        setBa(50);
+      }
+      var cur = list.length > 1 ? (list.filter(function (r) { return r.id === body.before && r.id !== after.id; })[0] || list[0]).id : null;
+      $("#body-strip").innerHTML = '<div class="sec-head"><h3>' + label + " 기록 " + list.length + '장</h3><button class="text-btn" id="btn-body-del">최근 사진 지우기</button></div>' +
+        '<div class="body-strip">' + list.map(function (r) {
+          return '<button type="button" class="thumb' + (r.id === cur ? " sel" : "") + '" data-id="' + r.id + '"><img src="' + src(r) +
+            '" alt=""><span>' + bodyDate(r.ts) + "</span></button>";
+        }).join("") + "</div>" + (list.length > 2 ? '<p class="body-tip">사진을 누르면 그날을 비교 기준(처음)으로 바꿔요</p>' : "");
+    }).catch(function () {
+      $("#body-compare").innerHTML = '<div class="card body-empty"><strong>이 브라우저에서는 사진을 저장할 수 없어요</strong><p>시크릿 모드라면 일반 창에서 열어 주세요.</p></div>';
+      $("#body-strip").innerHTML = "";
+    });
+  }
+  function setBa(v) {
+    var b = $("#ba-before"), l = $("#ba-line");
+    if (b) b.style.clipPath = "inset(0 " + (100 - v) + "% 0 0)";
+    if (l) l.style.left = v + "%";
+  }
+  function bindBody() {
+    $("#btn-body").addEventListener("click", function () { openBody("home"); });
+    $("#btn-body-start").addEventListener("click", function () { openBody("onboard"); });
+    $("#body-parts").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-part]");
+      if (!b) return;
+      body.part = b.getAttribute("data-part");
+      body.before = null;
+      renderBody();
+    });
+    $("#body-compare").addEventListener("input", function (e) {
+      if (e.target.id === "ba-range") setBa(parseInt(e.target.value, 10));
+    });
+    $("#body-strip").addEventListener("click", function (e) {
+      if (e.target.closest("#btn-body-del")) {
+        bodyList(body.part).then(function (list) {
+          if (!list.length || !window.confirm(bodyDate(list[list.length - 1].ts) + " 사진을 지울까요?")) return;
+          var id = list[list.length - 1].id;
+          return bodyTx("readwrite", function (st) { return st.delete(id); }).then(function () { renderBody(); toast("사진을 지웠어요"); });
+        });
+        return;
+      }
+      var t = e.target.closest("[data-id]");
+      if (!t) return;
+      body.before = t.getAttribute("data-id");
+      renderBody();
+    });
+    $("#btn-body-shot").addEventListener("click", function () { $("#body-input").click(); });
+    $("#body-input").addEventListener("change", function (e) {
+      var file = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      shrinkPhoto(file, 1080).then(function (blob) {
+        var rec = { id: Date.now().toString(36), part: body.part, ts: Date.now(), blob: blob };
+        return bodyTx("readwrite", function (st) { return st.put(rec); });
+      }).then(function () {
+        body.before = null;
+        renderBody();
+        toast("사진을 이 휴대폰에 저장했어요");
+        return bodyList(body.part);
+      }).then(function (list) {
+        track("body_photo", body.part + ":" + list.length);
+      }).catch(function () { toast("사진을 저장하지 못했어요"); });
+    });
+  }
+
   function bindSymptom() {
     $("#sym-chips").addEventListener("click", function (e) {
       var b = e.target.closest("[data-sym]");
@@ -1085,6 +1238,7 @@
     bindSheet();
     bindSymptom();
     bindEye();
+    bindBody();
     track("visit", document.referrer || "");
     loadReviews();
     fetch("data/foods.json").then(function (r) { return r.json(); }).then(function (list) {

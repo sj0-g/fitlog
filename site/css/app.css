@@ -342,27 +342,52 @@ svg { width: 20px; height: 20px; flex: none; }
 
 /* ---------- 눈 변화 자가 확인 (암슬러 격자) ---------- */
 .eye-step { font-size: 13px; font-weight: 700; color: var(--brand); margin-top: 4px; }
-.amsler { position: relative; width: 100%; max-width: 340px; aspect-ratio: 1; margin: 4px auto 0; background-color: #fff;
-  background-image: linear-gradient(to right, var(--ink) 1px, transparent 1px), linear-gradient(to bottom, var(--ink) 1px, transparent 1px);
-  background-size: 5% 5%; border: 1px solid var(--ink); display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr); }
-.eye-cell { background: transparent; border: 0; padding: 0; min-width: 0; }
-.eye-cell.on { background: rgba(25, 31, 40, .45); }
-.amsler .dot { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); pointer-events: none; }
+.amsler { position: relative; width: 100%; max-width: 340px; aspect-ratio: 1; margin: 4px auto 0; background-color: var(--card);
+  background-image: linear-gradient(to right, #d6dbe0 1px, transparent 1px), linear-gradient(to bottom, #d6dbe0 1px, transparent 1px);
+  background-size: 5% 5%; background-position: -1px -1px; border-radius: 16px; overflow: hidden;
+  display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr); }
+.eye-cell { background: transparent; border: 0; padding: 0; min-width: 0; transition: background-color .15s; }
+.eye-cell.on { background: rgba(15, 138, 108, .32); }
+.amsler .dot { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--ink);
+  box-shadow: 0 0 0 4px rgba(25, 31, 40, .08); pointer-events: none; }
 .eye-count { text-align: center; font-size: 14px; color: var(--g700); margin-top: 12px; }
 .mini-grid { display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr); width: 44px; height: 44px; flex: none;
-  background-color: #fff; border: 1px solid var(--g400);
-  background-image: linear-gradient(to right, var(--g200) 1px, transparent 1px), linear-gradient(to bottom, var(--g200) 1px, transparent 1px); background-size: 10% 10%; }
-.mini-grid i.on { background: var(--ink); opacity: .6; }
+  background-color: var(--g100); border-radius: 8px; overflow: hidden;
+  background-image: linear-gradient(to right, var(--g200) 1px, transparent 1px), linear-gradient(to bottom, var(--g200) 1px, transparent 1px);
+  background-size: 10% 10%; background-position: -1px -1px; }
+.mini-grid i.on { background: rgba(15, 138, 108, .45); }
 .eye-row { gap: 8px; }
 .eye-pair { display: flex; gap: 24px; justify-content: center; margin: 16px 0 8px; }
 .eye-pair > div { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; color: var(--g700); }
-.eye-pair .mini-grid { width: 104px; height: 104px; }
+.eye-pair .mini-grid { width: 104px; height: 104px; border-radius: 12px; background-color: var(--card); }
 .eye-compare { font-size: 14px; color: var(--g700); margin: 12px 0 4px; }
 
 /* 첫 화면 기능 세 가지 */
-.feat-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: -8px 0 16px; }
+.feat-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: -8px 0 16px; }
 .feat-tile { background: var(--card); border-radius: 14px; padding: 14px 10px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
   font-size: 13px; font-weight: 700; color: var(--ink); line-height: 1.35; text-align: left; }
 .feat-tile svg { width: 22px; height: 22px; color: var(--brand); }
 .feat-tile.go { background: var(--brand-50); }
 .feat-tile em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--brand); margin-top: auto; }
+
+/* ---------- 몸 변화 사진 비교 ---------- */
+#body-parts { margin-bottom: 16px; }
+.body-empty { text-align: center; padding: 32px 20px; }
+.body-empty svg { width: 40px; height: 40px; color: var(--g400); }
+.body-empty strong { display: block; font-size: 16px; margin-top: 10px; }
+.body-empty p { font-size: 14px; color: var(--g500); margin-top: 6px; line-height: 1.5; }
+.ba { position: relative; width: 100%; aspect-ratio: 3 / 4; border-radius: var(--r-card); overflow: hidden; background: var(--g200); }
+.ba img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.ba-before { position: absolute; inset: 0; }
+.ba-line { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
+.ba-line::after { content: ""; position: absolute; top: 50%; left: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
+.ba-tag { position: absolute; top: 12px; background: rgba(25, 31, 40, .62); color: #fff; font-size: 12px; font-weight: 700; padding: 5px 9px; border-radius: 8px; pointer-events: none; }
+.ba-tag.l { left: 12px; }
+.ba-tag.r { right: 12px; }
+.ba input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.ba-meta { font-size: 14px; color: var(--g700); margin: 10px 2px 4px; }
+.body-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.thumb { flex: none; width: 72px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--g700); text-align: left; }
+.thumb img { width: 72px; height: 96px; object-fit: cover; border-radius: 10px; display: block; background: var(--g200); }
+.thumb.sel img { box-shadow: 0 0 0 2px var(--brand); }
+.body-tip { font-size: 12px; color: var(--g500); margin-top: 6px; }

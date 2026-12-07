@@ -40,6 +40,7 @@
       <li><b>02</b><span><strong>결과 확인하고 고치기</strong>단백질은 식약처 데이터 값으로 계산해요</span></li>
       <li><b>03</b><span><strong>다음 끼니 추천</strong>투여 경과일과 증상에 맞춰 세 가지를 골라요</span></li>
       <li><b>04</b><span><strong>눈 변화 자가 확인</strong>한쪽 눈씩 격자를 보고 날짜별로 비교해요</span></li>
+      <li><b>05</b><span><strong>몸 변화 사진 비교</strong>같은 부위를 찍어 처음과 지금을 밀어서 비교해요</span></li>
     </ol>
     <p class="fine">진단, 처방, 용량 조언은 하지 않아요. 사진은 분석을 위해 AI API(Anthropic Claude)로 보내고, 핏로그에는 저장하지 않아요.</p>
   </aside>
@@ -62,6 +63,7 @@
           <div class="feat-tile"><svg><use href="#i-camera"/></svg><span>식사 사진으로<br>단백질 계산</span></div>
           <div class="feat-tile"><svg viewBox="0 0 48 48"><use href="#i-bowl"/></svg><span>몸 상태 맞춤<br>다음 끼니</span></div>
           <button type="button" class="feat-tile go" id="btn-eye-start"><svg><use href="#i-eye"/></svg><span>눈 변화<br>자가 확인</span><em>바로 해 보기</em></button>
+          <button type="button" class="feat-tile go" id="btn-body-start"><svg><use href="#i-camera"/></svg><span>몸 변화<br>사진 비교</span><em>바로 해 보기</em></button>
         </div>
 
         <!-- 예시 체험 (B그룹) -->
@@ -127,6 +129,10 @@
 
         <button class="card next" id="btn-next">
           <span><strong>다음 끼니 추천 받기</strong><em id="next-sub">몸 상태를 고르면 세 가지를 골라 드려요</em></span>
+          <svg class="chev"><use href="#i-back"/></svg>
+        </button>
+        <button class="card next" id="btn-body">
+          <span><strong>몸 변화 사진 비교</strong><em id="body-sub">같은 부위를 같은 자세로 찍어 처음과 지금을 비교해요</em></span>
           <svg class="chev"><use href="#i-back"/></svg>
         </button>
         <button class="card next" id="btn-eye">
@@ -223,6 +229,19 @@
       </div>
     </section>
 
+    <!-- 몸 변화 사진 비교 (사진은 이 기기에만 저장) -->
+    <section class="view" data-view="body">
+      <div class="body">
+        <div class="chips" id="body-parts"></div>
+        <div id="body-compare"></div>
+        <div id="body-strip"></div>
+        <p class="foot">사진은 이 휴대폰 안에만 저장되고 서버로 보내지 않아요. 앱 데이터를 지우거나 다른 기기에서 열면 사진이 보이지 않아요. 같은 장소·조명·거리·자세로 찍어야 변화가 잘 보여요.</p>
+      </div>
+      <div class="dock">
+        <button class="btn" id="btn-body-shot"><svg><use href="#i-camera"/></svg>지금 사진 찍기</button>
+      </div>
+    </section>
+
     <!-- 추천 결과 -->
     <section class="view" data-view="result">
       <div class="body" id="result-body"></div>
@@ -248,6 +267,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="photo-input" accept="image/*" hidden>
+<input type="file" id="body-input" accept="image/*" capture="environment" hidden>
 
 <script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0/dist/fuse.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
