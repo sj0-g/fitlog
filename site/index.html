@@ -268,6 +268,9 @@
   .form-box .btn[disabled] { opacity: .6; cursor: wait; }
   .privacy { font-size: 12.5px; color: var(--mute); margin-top: 12px; text-align: center; }
 
+  .end-cta { text-align: center; }
+  .end-cta .sec-head { margin-bottom: 32px; }
+  .end-cta .btn { min-width: 240px; }
   footer { padding: 40px 0 56px; color: var(--mute); font-size: 13px; border-top: 1px solid var(--line); }
   footer p + p { margin-top: 6px; }
   footer a { color: inherit; }
@@ -453,7 +456,7 @@
         <button type="button" data-lang="ko" class="on">KO</button>
         <button type="button" data-lang="en">EN</button>
       </div>
-      <a class="btn sm" href="app.html" data-app data-i18n="navCta">바로 써 보기</a>
+      <a class="btn sm" href="app.html" data-app data-i18n="navCta">시작하기</a>
     </div>
   </div>
 </header>
@@ -807,7 +810,7 @@
         <p class="kicker" data-i18n="sk">주간 리포트</p>
         <h2 data-i18n="sh">주간 단백질 리포트가 열리면<br>가장 먼저 알려드릴게요</h2>
         <ul class="perks">
-          <li><span class="n">1</span><div><b data-i18n="k1b">지금 바로 써 보기</b><span data-i18n="k1s">가입 없이 식사 사진 한 장으로 단백질을 계산해요.</span></div></li>
+          <li><span class="n">1</span><div><b data-i18n="k1b">식사 확인은 지금도 쓸 수 있어요</b><span data-i18n="k1s">가입 없이 식사 사진 한 장으로 단백질을 계산해요.</span></div></li>
           <li><span class="n">2</span><div><b data-i18n="k2b">원하는 기능 반영</b><span data-i18n="k2s">남겨주신 의견으로 기능 우선순위를 정합니다.</span></div></li>
         </ul>
       </div>
@@ -823,9 +826,20 @@
       </div>
     </div>
   </section>
+
+  <!-- 7. 맨 아래: 다 읽은 뒤 앱으로 넘어가는 버튼 -->
+  <section class="end-cta">
+    <div class="wrap">
+      <div class="sec-head center">
+        <h2 data-i18n="eh">식사 사진 한 장이면<br>시작할 수 있어요</h2>
+        <p data-i18n="ep">가입 없이 식사 확인, 다음 끼니 추천, 눈 변화·몸 사진 기록까지 쓸 수 있어요.</p>
+      </div>
+      <a class="btn" href="app.html" data-app data-i18n="endCta">핏로그 시작하기</a>
+    </div>
+  </section>
 </main>
 
-<a class="btn m-cta" href="app.html" data-app data-i18n="navCta">바로 써 보기</a>
+<a class="btn m-cta" href="app.html" data-app data-i18n="endCta">핏로그 시작하기</a>
 
 <footer>
   <div class="wrap">
@@ -881,7 +895,7 @@
 
   /* 언어 전환 (KO 기본, EN은 버튼으로만) — 한국어 문구는 HTML 원문에서 읽어 옴 */
   var EN = {
-    brand: "Fitlog", nav1: "Challenges", nav2: "Features", nav3: "Compare", navCta: "Try it now",
+    brand: "Fitlog", nav1: "Challenges", nav2: "Features", nav3: "Compare", navCta: "Get started",
     eyebrow: "For Wegovy, Mounjaro & other GLP-1 users",
     h1: "After your Wegovy shot,<br><em>what should you eat</em> today?",
     lead: "From shot day to your next visit,<br>food, symptoms and weight on one screen.",
@@ -937,12 +951,13 @@
     quote: "More than tracking my weight, I want to see in one place what to eat after my shot, whether I'm getting enough protein, and whether my side effects are normal.",
     cite: "From an interview with a Wegovy user",
     sk: "Weekly report", sh: "We'll tell you first<br>when the weekly report opens",
-    k1b: "Try it now", k1s: "No sign-up. One meal photo is enough to count your protein.",
+    k1b: "Meal check works today", k1s: "No sign-up. One meal photo is enough to count your protein.",
     k2b: "Shape the features", k2s: "Your feedback decides what we build first.",
     formH: "Sign up for the weekly report", formSub: "Leave your email and we'll let you know when the weekly protein summary opens.",
     lblEmail: "Email", phEmail: "Email for report updates",
     lblAdvice: "A feature I'd really want (optional)", phAdvice: "e.g. foods that are easy on nausea, a log to show my doctor",
     submit: "Sign me up", sending: "Sending…",
+    eh: "One meal photo<br>is all it takes", ep: "No sign-up: meal check, next-meal ideas, and eye and body photo logs.", endCta: "Start Fitlog",
     privacy: "We only use your email to tell you about the report and delete it afterward. The public log sheet keeps only a masked address.",
     foot1: "Fitlog is a self-care tool and does not replace medical diagnosis or treatment. Always talk to your care team about treatment decisions.",
     foot2: "© 2026 Fitlog",

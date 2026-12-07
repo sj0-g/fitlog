@@ -57,7 +57,7 @@ flowchart LR
 
 ```
 site/                      Netlify에 올리는 폴더
-  index.html               소개 페이지 (중간발표 랜딩, '바로 써 보기' → app.html)
+  index.html               소개 페이지 (중간발표 랜딩, '시작하기' → app.html)
   app.html                 코어 화면
   css/app.css
   js/config.js             Apps Script 웹 앱 주소 (여기만 바꾸면 됨)
@@ -79,7 +79,7 @@ tools/
 netlify.toml               publish = "site"
 ```
 
-## 4. 바로 써 보기 (설치 없이)
+## 4. 설치 없이 실행하기
 
 1. 휴대폰이나 PC에서 https://fitlog-glp.netlify.app/app.html 을 엽니다.
 2. 체중과 마지막 투여일을 넣고 **시작하기**를 누릅니다.
