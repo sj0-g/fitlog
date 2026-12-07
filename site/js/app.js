@@ -553,21 +553,91 @@
       anState("error");
     });
   }
-  function resizeImage(file, maxPx) {
+  // 사진을 maxPx 안으로 줄인 canvas. 큰 카메라 사진(1200만 화소 등)은 decode()로 화면을 멈추지 않고 푼 뒤 줄인다.
+  function photoCanvas(file, maxPx) {
     return new Promise(function (resolve, reject) {
-      var url = URL.createObjectURL(file);
-      var img = new Image();
-      img.onload = function () {
+      var url = URL.createObjectURL(file), img = new Image(), settled = false;
+      var done = function () {
+        if (settled) return;
+        settled = true;
         var s = Math.min(1, maxPx / Math.max(img.naturalWidth, img.naturalHeight));
         var c = document.createElement("canvas");
-        c.width = Math.round(img.naturalWidth * s);
-        c.height = Math.round(img.naturalHeight * s);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        c.width = Math.max(1, Math.round(img.naturalWidth * s));
+        c.height = Math.max(1, Math.round(img.naturalHeight * s));
+        var g = c.getContext("2d");
+        g.imageSmoothingQuality = "high";
+        g.drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(url);
-        resolve(c.toDataURL("image/jpeg", 0.8).split(",")[1]);
+        img.src = "";
+        resolve(c);
       };
-      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("decode")); };
+      var fail = function () {
+        if (settled) return;
+        settled = true;
+        URL.revokeObjectURL(url);
+        reject(new Error("decode"));
+      };
+      img.onerror = fail;
+      img.onload = function () { if (!img.decode) done(); };
+      img.decoding = "async";
       img.src = url;
+      if (img.decode) img.decode().then(done, function () { if (img.complete && img.naturalWidth) done(); else img.onload = done; });
+    });
+  }
+  function canvasBlob(c, q) {
+    return new Promise(function (resolve, reject) {
+      c.toBlob(function (b) { if (b) resolve(b); else reject(new Error("encode")); }, "image/jpeg", q);
+    });
+  }
+  // 사진 줄이기는 먼저 worker(화면 스레드 밖)에서 하고, worker를 못 쓰는 브라우저에서만 화면 스레드에서 한다
+  var photoWorker = null, photoWorkerBroken = false, photoJobs = {}, photoSeq = 0;
+  function workerShrink(file, sizes) {
+    if (photoWorkerBroken || !window.Worker || !window.OffscreenCanvas || !window.createImageBitmap) return Promise.reject(new Error("no_worker"));
+    if (!photoWorker) {
+      try { photoWorker = new Worker("js/photo-worker.js"); } catch (e) { photoWorkerBroken = true; return Promise.reject(e); }
+      photoWorker.onmessage = function (e) {
+        var j = photoJobs[e.data.id];
+        if (!j) return;
+        delete photoJobs[e.data.id];
+        if (e.data.ok) j.resolve(e.data.blobs); else j.reject(new Error(e.data.error));
+      };
+      photoWorker.onerror = function () {
+        photoWorkerBroken = true;
+        Object.keys(photoJobs).forEach(function (k) { photoJobs[k].reject(new Error("worker")); delete photoJobs[k]; });
+      };
+    }
+    return new Promise(function (resolve, reject) {
+      var id = ++photoSeq;
+      photoJobs[id] = { resolve: resolve, reject: reject };
+      photoWorker.postMessage({ id: id, file: file, sizes: sizes });
+      setTimeout(function () { if (photoJobs[id]) { delete photoJobs[id]; reject(new Error("worker_timeout")); } }, 15000);
+    });
+  }
+  // sizes: [{ max, q }] 큰 것부터. 결과는 같은 순서의 JPEG blob 목록.
+  function shrinkBlobs(file, sizes) {
+    return workerShrink(file, sizes).catch(function () {
+      return photoCanvas(file, sizes[0].max).then(function (c) {
+        return Promise.all(sizes.map(function (z, i) {
+          if (i === 0) return canvasBlob(c, z.q);
+          var s = Math.min(1, z.max / Math.max(c.width, c.height)), t = document.createElement("canvas");
+          t.width = Math.max(1, Math.round(c.width * s));
+          t.height = Math.max(1, Math.round(c.height * s));
+          var g = t.getContext("2d");
+          g.imageSmoothingQuality = "high";
+          g.drawImage(c, 0, 0, t.width, t.height);
+          return canvasBlob(t, z.q);
+        }));
+      });
+    });
+  }
+  function resizeImage(file, maxPx) {
+    return shrinkBlobs(file, [{ max: maxPx, q: 0.8 }]).then(function (b) { return b[0]; }).then(function (b) {
+      return new Promise(function (resolve, reject) {
+        var fr = new FileReader();
+        fr.onload = function () { resolve(String(fr.result).split(",")[1]); };
+        fr.onerror = function () { reject(new Error("decode")); };
+        fr.readAsDataURL(b);
+      });
     });
   }
   function mockAnalyze() {
@@ -917,7 +987,7 @@
    * 사진은 IndexedDB(이 기기)에만 저장하고 서버·시트로 보내지 않는다. 시트에는 이벤트(부위·장수)만 남긴다. */
   var BODY_PARTS = [{ id: "belly", label: "배" }, { id: "arm", label: "팔" }, { id: "thigh", label: "허벅지" }, { id: "face", label: "얼굴" }];
   var body = { part: "belly", before: null };
-  var bodyDb = null, bodyUrls = [];
+  var bodyDb = null, bodyUrls = {};
   function bodyOpen() {
     return new Promise(function (resolve, reject) {
       if (bodyDb) return resolve(bodyDb);
@@ -942,20 +1012,18 @@
       return (all || []).filter(function (r) { return !part || r.part === part; }).sort(function (a, b) { return a.ts - b.ts; });
     });
   }
+  // 비교용 사진(maxPx)과 아래 줄에 쓸 작은 사진(288px)을 함께 만든다. 줄에 원본을 쓰면 장수만큼 메모리가 늘어 폰이 버벅인다.
   function shrinkPhoto(file, maxPx) {
-    return new Promise(function (resolve, reject) {
-      var url = URL.createObjectURL(file), img = new Image();
-      img.onload = function () {
-        var sc = Math.min(1, maxPx / Math.max(img.naturalWidth, img.naturalHeight));
-        var c = document.createElement("canvas");
-        c.width = Math.round(img.naturalWidth * sc);
-        c.height = Math.round(img.naturalHeight * sc);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(url);
-        c.toBlob(function (b) { if (b) resolve(b); else reject(new Error("encode")); }, "image/jpeg", 0.82);
-      };
-      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("decode")); };
-      img.src = url;
+    return shrinkBlobs(file, [{ max: maxPx, q: 0.82 }, { max: 288, q: 0.72 }]).then(function (b) { return { blob: b[0], thumb: b[1] }; });
+  }
+  // 사진 주소는 한 번 만들어 재사용한다(다시 그릴 때마다 새로 만들면 매번 사진을 다시 푼다)
+  function bodyUrl(r, small) {
+    var k = r.id + (small ? ":t" : ":f");
+    return bodyUrls[k] || (bodyUrls[k] = URL.createObjectURL(small ? (r.thumb || r.blob) : r.blob));
+  }
+  function dropBodyUrls(id) {
+    [":t", ":f"].forEach(function (s) {
+      if (bodyUrls[id + s]) { URL.revokeObjectURL(bodyUrls[id + s]); delete bodyUrls[id + s]; }
     });
   }
   function bodyDate(ts) { var d = new Date(ts); return (d.getMonth() + 1) + "월 " + d.getDate() + "일"; }
@@ -969,6 +1037,7 @@
   }
   function openBody(from) {
     body.before = null;
+    body.sweep = true;
     show("body");
     renderBody();
     track("body_open", from || "home");
@@ -978,20 +1047,19 @@
       return '<button type="button" class="chip' + (p.id === body.part ? " on" : "") + '" data-part="' + p.id + '">' + p.label + "</button>";
     }).join("");
     bodyList(body.part).then(function (list) {
-      bodyUrls.forEach(function (u) { URL.revokeObjectURL(u); });
-      bodyUrls = [];
-      var src = function (r) { var u = URL.createObjectURL(r.blob); bodyUrls.push(u); return u; };
+      var src = function (r) { return bodyUrl(r, false); };
       var label = partLabel(body.part);
       if (!list.length) {
         // 아직 사진이 없으면 예시 이미지(실제 사용자 사진 아님)로 비교 방식을 먼저 보여 준다
-        $("#body-compare").innerHTML = '<div class="ba" id="ba"><img src="img/sample/body_after.jpg" alt="예시: 8주 뒤 사진">' +
-          '<div class="ba-before" id="ba-before"><img src="img/sample/body_before.jpg" alt="예시: 처음 사진"></div>' +
+        $("#body-compare").innerHTML = '<div class="ba" id="ba"><img src="img/sample/body_after.jpg" alt="예시: 8주 뒤 사진" decoding="async">' +
+          '<div class="ba-before" id="ba-before"><img src="img/sample/body_before.jpg" alt="예시: 처음 사진" decoding="async"></div>' +
           '<i class="ba-line" id="ba-line"></i><span class="ba-tag l">예시 · 처음</span><span class="ba-tag r">예시 · 8주 뒤</span>' +
           '<input type="range" min="0" max="100" value="50" id="ba-range" aria-label="예시 처음과 8주 뒤 사진 비교"></div>' +
           '<p class="ba-meta">예시 이미지예요(실제 사용자 사진이 아니에요). 사진 위를 좌우로 밀어 보세요. 아직 ' + label +
           " 사진이 없어요. 같은 장소·자세로 첫 사진을 찍어 두면 다음부터 내 사진으로 이렇게 비교해 드려요.</p>";
         setBa(50);
-        sweepBa();
+        // 경계선 움직임은 화면을 열 때 한 번만(부위를 바꿀 때마다 반복하지 않음)
+        if (body.sweep) { body.sweep = false; sweepBa(); }
         $("#body-strip").innerHTML = "";
         return;
       }
@@ -1012,8 +1080,8 @@
       var cur = list.length > 1 ? (list.filter(function (r) { return r.id === body.before && r.id !== after.id; })[0] || list[0]).id : null;
       $("#body-strip").innerHTML = '<div class="sec-head"><h3>' + label + " 기록 " + list.length + '장</h3><button class="text-btn" id="btn-body-del">최근 사진 지우기</button></div>' +
         '<div class="body-strip">' + list.map(function (r) {
-          return '<button type="button" class="thumb' + (r.id === cur ? " sel" : "") + '" data-id="' + r.id + '"><img src="' + src(r) +
-            '" alt=""><span>' + bodyDate(r.ts) + "</span></button>";
+          return '<button type="button" class="thumb' + (r.id === cur ? " sel" : "") + '" data-id="' + r.id + '"><img src="' + bodyUrl(r, true) +
+            '" alt="" loading="lazy" decoding="async" width="72" height="96"><span>' + bodyDate(r.ts) + "</span></button>";
         }).join("") + "</div>" + (list.length > 2 ? '<p class="body-tip">사진을 누르면 그날을 비교 기준(처음)으로 바꿔요</p>' : "");
     }).catch(function () {
       $("#body-compare").innerHTML = '<div class="card body-empty"><strong>이 브라우저에서는 사진을 저장할 수 없어요</strong><p>시크릿 모드라면 일반 창에서 열어 주세요.</p></div>';
@@ -1069,7 +1137,7 @@
         bodyList(body.part).then(function (list) {
           if (!list.length || !window.confirm(bodyDate(list[list.length - 1].ts) + " 사진을 지울까요?")) return;
           var id = list[list.length - 1].id;
-          return bodyTx("readwrite", function (st) { return st.delete(id); }).then(function () { renderBody(); toast("사진을 지웠어요"); });
+          return bodyTx("readwrite", function (st) { return st.delete(id); }).then(function () { dropBodyUrls(id); renderBody(); toast("사진을 지웠어요"); });
         });
         return;
       }
@@ -1083,8 +1151,8 @@
       var file = e.target.files && e.target.files[0];
       e.target.value = "";
       if (!file) return;
-      shrinkPhoto(file, 1080).then(function (blob) {
-        var rec = { id: Date.now().toString(36), part: body.part, ts: Date.now(), blob: blob };
+      shrinkPhoto(file, 1080).then(function (p) {
+        var rec = { id: Date.now().toString(36), part: body.part, ts: Date.now(), blob: p.blob, thumb: p.thumb };
         return bodyTx("readwrite", function (st) { return st.put(rec); });
       }).then(function () {
         body.before = null;
