@@ -229,8 +229,24 @@ curl -L -H "Content-Type: text/plain" -d '{"action":"insert","table":"events","d
 
 ```bash
 pip install -r analysis/requirements.txt
-python analysis/final_test.py --sheet 1YjCLmnRgs16C_qox25-zEn2T3OvqeFzBq4FprLyjTNg --fig analysis/fig --out analysis/result.md
+python analysis/final_test.py --sheet 1YjCLmnRgs16C_qox25-zEn2T3OvqeFzBq4FprLyjTNg --until "2026-12-08 12:00" --fig analysis/fig --out analysis/result.md
 ```
+
+`--until`은 시트 `server_time` 기준으로 그 시각까지 남은 기록만 셉니다. 결과 전문은 [analysis/result.md](analysis/result.md), 그림은 `analysis/fig/`에 있습니다.
+
+**결과 (2026-12-08 12:00 마감)**
+
+| 항목 | 값 |
+|---|---|
+| 표본 | 홍보 유입 고유 방문자 n = 14 (디시 마운자로 9, 에타 홍보게시판 3, 에타 자유게시판 2, 디시 다이어트 0) |
+| 퍼널 | 방문 14 → 시작하기 2 (14.3%) → 사진 올림 0 → 분석 결과 확인 0 |
+| 주 가설 | x = 0, p̂ = 0.0%, 95% 신뢰구간 0.0% ~ 23.2%, Exact Binomial p = 0.0068 → H0 기각 (30%에 못 미침) |
+| A/B 예시 사진 | A 8명·B 6명, 시작하기 1/8 vs 1/6 (Fisher p = 0.69), 사진 분석 0 vs 0 |
+| 이메일 | 중간 1/29 vs 기말 0/14 (Fisher p = 1.00) |
+
+이탈은 사진보다 앞 단계인 시작하기에서 났습니다(기준 60%, 실제 14%). X를 나눌 때 정해 둔 해석대로라면 첫 화면이 '사진 한 장이면 된다'는 약속을 전하지 못한 것입니다. 표본이 작아 A/B와 이메일 비교는 '차이 없음'까지만 말할 수 있습니다.
+
+![기말 퍼널](analysis/fig/funnel.png)
 
 - 주 가설: 적어도 30%의 홍보글 유입 방문자는 식사 사진 분석 결과를 끝까지 확인할 것이다. `events`의 visit(utm이 홍보 채널) 중 analyze_ok 비율, H0: p = 0.30 vs H1: p < 0.30. n·p0 < 10이면 Exact Binomial을 주 결과로 씁니다.
 - X = 30%의 근거 (데이터를 보기 전 12/4에 정함):

@@ -22,6 +22,7 @@
   python analysis/final_test.py --events events.csv --final tab_final.csv
   옵션: --p0 0.30  --utm everytime,dc_diet (이 채널만)  --exclude ID1,ID2 (본인 테스트 id)
         --mid-x 1 --mid-n 29 (중간발표 이메일 전환)  --out 결과.md  --fig 그림폴더
+        --until "2026-12-08 12:00" (이 시각까지 서버에 남은 기록만 집계)
 """
 import argparse
 import os
@@ -52,6 +53,19 @@ def sheet_csv_url(sheet, tab):
     m = re.search(r"/d/([a-zA-Z0-9_-]+)", sheet)
     sheet_id = m.group(1) if m else sheet
     return f"https://docs.google.com/spreadsheets/d/{sheet_id}/gviz/tq?tqx=out:csv&sheet=" + urllib.parse.quote(tab)
+
+
+def parse_time(s):
+    """시트 server_time('2026. 12. 8 오전 1:19:49' 또는 ISO)을 Timestamp로. 못 읽으면 NaT"""
+    m = re.match(r"\s*(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?\s*(오전|오후)\s*(\d{1,2}):(\d{2}):(\d{2})", str(s))
+    if m:
+        y, mo, d, ap, h, mi, se = m.groups()
+        h = int(h) % 12 + (12 if ap == "오후" else 0)
+        return pd.Timestamp(int(y), int(mo), int(d), h, int(mi), int(se))
+    try:
+        return pd.Timestamp(s)
+    except (ValueError, TypeError):
+        return pd.NaT
 
 
 def load(args):
@@ -102,6 +116,7 @@ def main():
     ap.add_argument("--mid-n", type=int, default=29)
     ap.add_argument("--out")
     ap.add_argument("--fig")
+    ap.add_argument("--until", help="집계 마감 시각 (예: 2026-12-08 12:00)")
     args = ap.parse_args()
     if not args.sheet and not args.events:
         ap.error("--sheet 또는 --events 가 필요합니다")
@@ -110,6 +125,13 @@ def main():
     ev = ev[ev.get("page", "app").astype(str).isin(["app", ""])] if "page" in ev else ev
     exclude = {s.strip() for s in args.exclude.split(",") if s.strip()}
     ev = ev[~ev["id"].isin(exclude)]
+    cut_note = ""
+    if args.until:
+        until = pd.Timestamp(args.until)
+        t = ev["server_time"].map(parse_time)
+        late, unread = int((t > until).sum()), int(t.isna().sum())
+        ev = ev[t <= until]
+        cut_note = f", 집계 마감 {until:%Y-%m-%d %H:%M} (이후 기록 {late}줄 제외, 시각 못 읽은 줄 {unread}줄 제외)"
 
     # 방문자별 첫 채널(utm)
     visits = ev[ev["event"] == "visit"]
@@ -128,7 +150,7 @@ def main():
     say = lambda s="": lines.append(s)
     say("# 핏로그 기말 XyZ 검정 결과")
     say()
-    say(f"표본: 홍보 채널로 app 화면에 들어온 고유 방문자 n = {n}명 (제외 id {len(exclude)}개)")
+    say(f"표본: 홍보 채널로 app 화면에 들어온 고유 방문자 n = {n}명 (제외 id {len(exclude)}개{cut_note})")
     if n == 0:
         say("아직 표본이 없습니다.")
         print("\n".join(lines))
